@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Build & Framework caches
+.expo/
+.expo-verify/
+.expo-web-verify/
+dist/
+build/
+web-build/
+expo-env.d.ts
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Local editor/chat artifacts
+.llm-chat-history/
