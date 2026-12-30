@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,7 +11,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { ArrowUpRight, Search, Sparkles, UtensilsCrossed, X } from 'lucide-react-native';
+import { BlurView } from 'expo-blur';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Clock,
+  Search,
+  Sparkles,
+  Star,
+  UtensilsCrossed,
+  X,
+} from 'lucide-react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { selectCartCount, useAppStore } from '@/store/useAppStore';
 import { colors, fonts, layout, shadows } from '@/theme/tokens';
@@ -26,9 +37,22 @@ import { EmptyState } from '@/components/EmptyState';
 export default function ExploreScreen() {
   const router = useRouter();
   const restaurants = useAppStore((s) => s.restaurants);
+  const orders = useAppStore((s) => s.orders);
   const backendStatus = useAppStore((s) => s.backendStatus);
   const syncWithBackend = useAppStore((s) => s.syncWithBackend);
   const vegMode = useAppStore((s) => s.vegMode);
+  const activeOrder = useMemo(
+    () => orders.find((o) => o.status !== 'delivered'),
+    [orders]
+  );
+  const featuredRestaurants = useMemo(
+    () =>
+      [...restaurants]
+        .filter((r) => !vegMode || r.isPureVeg)
+        .sort((a, b) => b.rating - a.rating)
+        .slice(0, 4),
+    [restaurants, vegMode]
+  );
   const selectedCuisine = useAppStore((s) => s.selectedCuisine);
   const activeFilters = useAppStore((s) => s.activeFilters);
   const sortBy = useAppStore((s) => s.sortBy);
@@ -137,9 +161,16 @@ export default function ExploreScreen() {
     inlineQuery.trim().length > 0 &&
     (instantSuggestions.venues.length > 0 || instantSuggestions.dishes.length > 0);
 
+  const webFrame =
+    Platform.OS === 'web'
+      ? ({ width: '100%', maxWidth: 680, alignSelf: 'center' } as const)
+      : undefined;
+
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <HeaderBar />
+      <View style={webFrame}>
+        <HeaderBar />
+      </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -157,6 +188,96 @@ export default function ExploreScreen() {
             cartCount > 0 ? layout.bottomClearanceWithCart : layout.bottomClearance,
         }}
       >
+        <View style={webFrame}>
+        {/* Live Active Order Concierge Banner */}
+        {activeOrder ? (
+          <Pressable
+            onPress={() => {
+              haptics.light();
+              router.push('/(tabs)/orders');
+            }}
+            className="flex-row items-center justify-between rounded-3xl active:opacity-90"
+            style={[
+              shadows.card,
+              {
+                marginHorizontal: 20,
+                marginTop: 6,
+                marginBottom: 8,
+                paddingHorizontal: 15,
+                paddingVertical: 12,
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.borderBronze,
+              },
+            ]}
+          >
+            <View className="flex-row items-center flex-1" style={{ gap: 11 }}>
+              <View
+                className="items-center justify-center rounded-full"
+                style={{
+                  width: 34,
+                  height: 34,
+                  backgroundColor: colors.sageSoft,
+                  borderWidth: 1,
+                  borderColor: 'rgba(63,98,77,0.28)',
+                }}
+              >
+                <View
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: colors.sage,
+                  }}
+                />
+              </View>
+              <View className="flex-1">
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: fonts.sansSemiBold,
+                    fontSize: 12.5,
+                    color: colors.textPrimary,
+                  }}
+                >
+                  {activeOrder.restaurantName} · {activeOrder.orderNumber}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: fonts.sans,
+                    fontSize: 11.5,
+                    color: colors.sage,
+                    marginTop: 1,
+                  }}
+                >
+                  {activeOrder.etaLabel}
+                </Text>
+              </View>
+            </View>
+            <View
+              className="flex-row items-center rounded-full"
+              style={{
+                backgroundColor: colors.bronzeSoft,
+                paddingHorizontal: 11,
+                paddingVertical: 6,
+                gap: 4,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: fonts.sansSemiBold,
+                  fontSize: 11.5,
+                  color: colors.espresso,
+                }}
+              >
+                Track
+              </Text>
+              <ArrowRight size={12} color={colors.espresso} strokeWidth={2.2} />
+            </View>
+          </Pressable>
+        ) : null}
+
         {/* Editorial Brand Greeting */}
         <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16 }}>
           <View className="flex-row items-center" style={{ gap: 6, marginBottom: 4 }}>
@@ -463,6 +584,149 @@ export default function ExploreScreen() {
         {/* Minimal Filter Chips */}
         <FilterChips />
 
+        {/* Editorial Signature Tonight Horizontal Peek Carousel */}
+        {!isLoading && selectedCuisine === 'All' && featuredRestaurants.length >= 2 ? (
+          <View style={{ marginTop: 22 }}>
+            <View
+              className="flex-row items-baseline justify-between"
+              style={{ paddingHorizontal: 20, marginBottom: 12 }}
+            >
+              <Text
+                style={{
+                  fontFamily: fonts.sansSemiBold,
+                  fontSize: 10.5,
+                  letterSpacing: 1.4,
+                  color: colors.bronze,
+                  textTransform: 'uppercase',
+                }}
+              >
+                Signature Tonight
+              </Text>
+              <Text
+                style={{
+                  fontFamily: fonts.sans,
+                  fontSize: 11.5,
+                  color: colors.textTertiary,
+                }}
+              >
+                Swipe to explore
+              </Text>
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}
+            >
+              {featuredRestaurants.map((r) => (
+                <Pressable
+                  key={`feat-${r.id}`}
+                  onPress={() => {
+                    haptics.light();
+                    router.push(`/restaurant/${r.id}`);
+                  }}
+                  className="overflow-hidden rounded-3xl active:opacity-90"
+                  style={[
+                    shadows.card,
+                    {
+                      width: 248,
+                      backgroundColor: colors.surface,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <View style={{ width: '100%', height: 142, position: 'relative' }}>
+                    <Image
+                      source={{ uri: r.coverImage }}
+                      style={{ width: '100%', height: '100%' }}
+                      contentFit="cover"
+                      transition={260}
+                      cachePolicy="memory-disk"
+                    />
+                    <BlurView
+                      intensity={45}
+                      tint="light"
+                      style={{
+                        position: 'absolute',
+                        top: 10,
+                        right: 10,
+                        overflow: 'hidden',
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: 'rgba(255,255,255,0.55)',
+                      }}
+                    >
+                      <View
+                        className="flex-row items-center"
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 4,
+                          gap: 3,
+                          backgroundColor: 'rgba(250,248,245,0.76)',
+                        }}
+                      >
+                        <Star size={10.5} color={colors.bronze} fill={colors.bronze} />
+                        <Text
+                          style={{
+                            fontFamily: fonts.sansSemiBold,
+                            fontSize: 11,
+                            color: colors.espresso,
+                          }}
+                        >
+                          {r.rating.toFixed(1)}
+                        </Text>
+                      </View>
+                    </BlurView>
+                  </View>
+
+                  <View style={{ paddingHorizontal: 14, paddingVertical: 12 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontFamily: fonts.serifBold,
+                        fontSize: 20,
+                        color: colors.textPrimary,
+                      }}
+                    >
+                      {r.name}
+                    </Text>
+                    <View
+                      className="flex-row items-center justify-between"
+                      style={{ marginTop: 4 }}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        className="flex-1"
+                        style={{
+                          fontFamily: fonts.sans,
+                          fontSize: 11.5,
+                          color: colors.textSecondary,
+                          marginRight: 8,
+                        }}
+                      >
+                        {r.cuisine}
+                      </Text>
+                      <View className="flex-row items-center" style={{ gap: 4 }}>
+                        <Clock size={11} color={colors.bronze} strokeWidth={1.9} />
+                        <Text
+                          style={{
+                            fontFamily: fonts.sansMedium,
+                            fontSize: 11,
+                            color: colors.textPrimary,
+                          }}
+                        >
+                          {r.etaMin}–{r.etaMax}m
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
         {/* Feed Section Header */}
         <View
           className="flex-row items-baseline justify-between"
@@ -515,6 +779,7 @@ export default function ExploreScreen() {
               ))}
             </View>
           )}
+        </View>
         </View>
       </ScrollView>
     </SafeAreaView>

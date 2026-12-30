@@ -12,6 +12,7 @@ import { usePolling, useToast } from './lib/hooks';
 
 export default function App() {
   const [page, setPage] = useState('orders');
+  const [focusMenu, setFocusMenu] = useState(false);
   const [restaurants, setRestaurants] = useState([]);
   const [restaurantFilter, setRestaurantFilter] = useState('all');
   const [selectedRestaurantId, setSelectedRestaurantId] = useState(null);
@@ -146,9 +147,10 @@ export default function App() {
               upload={upload}
               notify={notify}
               onDeleteRestaurant={removeRestaurant}
-              onSelectRestaurant={id => {
+              onSelectRestaurant={(id, openMenu = false) => {
                 setSelectedRestaurantId(id);
                 setRestaurantFilter(id);
+                setFocusMenu(Boolean(openMenu));
                 setPage('restaurant-detail');
               }}
             />
@@ -156,7 +158,8 @@ export default function App() {
           {page === 'restaurant-detail' && selectedRestaurant && (
             <RestaurantDetail
               restaurant={selectedRestaurant}
-              onBack={() => setPage('restaurants')}
+              focusMenu={focusMenu}
+              onBack={() => { setFocusMenu(false); setPage('restaurants'); }}
               onUpdate={updateRestaurant}
               onDelete={removeRestaurant}
               request={request}
@@ -167,7 +170,8 @@ export default function App() {
           {page === 'menu' && selectedRestaurant && (
             <RestaurantDetail
               restaurant={selectedRestaurant}
-              onBack={() => setPage('restaurants')}
+              focusMenu={true}
+              onBack={() => { setFocusMenu(false); setPage('restaurants'); }}
               onUpdate={updateRestaurant}
               onDelete={removeRestaurant}
               request={request}

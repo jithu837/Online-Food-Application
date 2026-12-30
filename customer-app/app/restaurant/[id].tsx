@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -7,7 +8,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import {
@@ -32,7 +33,14 @@ export default function RestaurantDetailScreen() {
   const insets = useSafeAreaInsets();
 
   const restaurants = useAppStore((s) => s.restaurants);
+  const syncWithBackend = useAppStore((s) => s.syncWithBackend);
   const vegMode = useAppStore((s) => s.vegMode);
+
+  useFocusEffect(
+    useCallback(() => {
+      syncWithBackend();
+    }, [syncWithBackend])
+  );
   const toggleVegMode = useAppStore((s) => s.toggleVegMode);
   const cartCount = useAppStore(selectCartCount);
   const isFavorite = useAppStore((s) =>
@@ -85,14 +93,22 @@ export default function RestaurantDetailScreen() {
     );
   }
 
+  const webFrame =
+    Platform.OS === 'web'
+      ? ({ width: '100%', maxWidth: 720, alignSelf: 'center' } as const)
+      : undefined;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[2]}
-        contentContainerStyle={{
-          paddingBottom: cartCount > 0 ? 124 : Math.max(insets.bottom + 28, 48),
-        }}
+        contentContainerStyle={[
+          {
+            paddingBottom: cartCount > 0 ? 124 : Math.max(insets.bottom + 28, 48),
+          },
+          webFrame,
+        ]}
       >
         {/* Index 0: Full-bleed Hero Photography */}
         <View className="relative" style={{ width: '100%', height: 290 }}>
@@ -495,14 +511,19 @@ export default function RestaurantDetailScreen() {
       {/* Floating Glassmorphic Cart Bar pinned cleanly at bottom */}
       <View
         pointerEvents="box-none"
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: Math.max(insets.bottom, 12),
-        }}
+        style={[
+          {
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: Math.max(insets.bottom, 12),
+          },
+          Platform.OS === 'web' ? { alignItems: 'center' } : undefined,
+        ]}
       >
-        <FloatingCartBar bottomOffset={0} />
+        <View pointerEvents="box-none" style={webFrame}>
+          <FloatingCartBar bottomOffset={0} />
+        </View>
       </View>
     </View>
   );

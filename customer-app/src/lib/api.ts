@@ -119,6 +119,21 @@ const DEFAULT_FALLBACK_COVER =
 const DEFAULT_FALLBACK_DISH =
   'https://res.cloudinary.com/dyusdlcp8/image/upload/v1798464850/foodexpress/menu/rdzijqruqdjmrf1eayli.jpg';
 
+/**
+ * Injects Cloudinary CDN optimization (`f_auto,q_auto,w_...,c_limit`)
+ * so dish thumbnails & covers load instantaneously without buffering.
+ */
+export function optimizeCloudinaryUrl(url: string, width = 500): string {
+  const trimmed = (url || '').trim();
+  if (!trimmed.includes('res.cloudinary.com/') || !trimmed.includes('/upload/')) {
+    return trimmed;
+  }
+  if (trimmed.includes('/upload/f_auto')) {
+    return trimmed.replace(/\/upload\/f_auto,q_auto,w_\d+,c_limit\//, `/upload/f_auto,q_auto,w_${width},c_limit/`);
+  }
+  return trimmed.replace('/upload/', `/upload/f_auto,q_auto,w_${width},c_limit/`);
+}
+
 export function mapBackendRestaurant(r: BackendRestaurant): Restaurant {
   const cuisine = normalizeCuisine(r.cuisine);
   const eta = r.deliveryMinutes ?? 28;
@@ -134,7 +149,10 @@ export function mapBackendRestaurant(r: BackendRestaurant): Restaurant {
       item.description?.trim() ||
       'Prepared fresh to order with seasonal artisanal ingredients.',
     price: item.price,
-    image: item.image?.trim() || r.image?.trim() || DEFAULT_FALLBACK_DISH,
+    image: optimizeCloudinaryUrl(
+      item.image?.trim() || r.image?.trim() || DEFAULT_FALLBACK_DISH,
+      480
+    ),
     isVeg: item.isVeg !== false,
     isSignature: item.category?.toLowerCase().includes('signature') ?? false,
     isBestseller: item.category?.toLowerCase().includes('recommended') ?? false,
@@ -168,7 +186,10 @@ export function mapBackendRestaurant(r: BackendRestaurant): Restaurant {
           ? 'Closed'
           : 'Live Kitchen',
     neighborhood: r.address?.trim() || 'Bengaluru',
-    coverImage: r.image?.trim() || DEFAULT_FALLBACK_COVER,
+    coverImage: optimizeCloudinaryUrl(
+      r.image?.trim() || DEFAULT_FALLBACK_COVER,
+      960
+    ),
     openHours: r.isOpen === false ? 'Currently closed' : 'Open now',
     categories,
     dishes,

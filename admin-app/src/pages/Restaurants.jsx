@@ -95,6 +95,19 @@ export default function Restaurants({ restaurants, setRestaurants, request, uplo
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pendingId, setPendingId] = useState(null);
   const [savingNew, setSavingNew] = useState(false);
+  const [search, setSearch] = useState('');
+  const [vegOnly, setVegOnly] = useState(false);
+
+  const visibleRestaurants = restaurants.filter(restaurant => {
+    if (vegOnly && !restaurant.isPureVeg) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (restaurant.name || '').toLowerCase().includes(q) ||
+      (restaurant.cuisine || '').toLowerCase().includes(q) ||
+      (restaurant.address || '').toLowerCase().includes(q)
+    );
+  });
 
   async function deleteRestaurant(restaurant) {
     setPendingId(restaurant._id);
@@ -146,13 +159,33 @@ export default function Restaurants({ restaurants, setRestaurants, request, uplo
   return (
     <section className="page-content">
       <div className="section-toolbar">
-        <p className="section-intro">Manage restaurant availability and details.</p>
-        <button className="button button-primary" onClick={() => setDrawerOpen(true)}>Add restaurant</button>
+        <div className="search-pill-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#a8a29e" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            className="search-pill-input"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="Search kitchens, cuisines, or areas…"
+          />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button
+            type="button"
+            className={`filter-chip ${vegOnly ? 'is-veg-selected' : ''}`}
+            onClick={() => setVegOnly(v => !v)}
+          >
+            {vegOnly ? '● Pure Veg Only' : 'Pure Veg'}
+          </button>
+          <button className="button button-primary" onClick={() => setDrawerOpen(true)}>+ Add Kitchen</button>
+        </div>
       </div>
-      {restaurants.length === 0
-        ? <p className="empty-line">No restaurants have been added.</p>
+      {visibleRestaurants.length === 0
+        ? <p className="empty-line">{restaurants.length === 0 ? 'No kitchens have been added yet.' : 'No kitchens match your current filter.'}</p>
         : <div className="restaurant-grid">
-          {restaurants.map(restaurant => (
+          {visibleRestaurants.map(restaurant => (
             <article key={restaurant._id} className="restaurant-card">
               <button className="restaurant-card-main" onClick={() => onSelectRestaurant(restaurant._id)}>
                 <InitialsTile name={restaurant.name} image={restaurant.image} className="restaurant-card-image" />
@@ -160,9 +193,9 @@ export default function Restaurants({ restaurants, setRestaurants, request, uplo
                   <strong>{restaurant.name}</strong>
                   <span>{restaurant.cuisine || 'Cuisine not specified'}</span>
                   <span className="restaurant-card-meta">
-                    <span>{restaurant.rating == null ? 'New' : `★ ${Number(restaurant.rating).toFixed(1)}`}</span>
+                    <span className="rating-star">{restaurant.rating == null ? 'New' : `★ ${Number(restaurant.rating).toFixed(1)}`}</span>
                     <span>{restaurant.deliveryMinutes ? `${restaurant.deliveryMinutes} min` : '— min'}</span>
-                    <span>{restaurant.menu?.length || 0} items</span>
+                    <span>{restaurant.menu?.length || 0} dishes</span>
                   </span>
                   <span className="restaurant-card-cost">{restaurant.costForTwo == null ? 'Cost not set' : `${money(restaurant.costForTwo)} for two`}</span>
                 </span>
@@ -170,10 +203,11 @@ export default function Restaurants({ restaurants, setRestaurants, request, uplo
               <div className="restaurant-card-footer">
                 <span className={`online-label ${restaurant.isOpen ? 'is-online' : 'is-offline'}`}>{restaurant.isOpen ? 'Online' : 'Offline'}</span>
                 <Toggle checked={Boolean(restaurant.isOpen)} label={`${restaurant.name} online`} disabled={pendingId === restaurant._id} onChange={() => toggleRestaurant(restaurant)} />
-                <button className="button-text detail-link" onClick={() => onSelectRestaurant(restaurant._id)}>Manage</button>
+                <button className="button button-secondary button-small detail-link" onClick={() => onSelectRestaurant(restaurant._id, true)}>Manage items</button>
                 <ConfirmInline
                   label="Delete"
                   confirmLabel="Confirm?"
+                  tone="danger"
                   disabled={pendingId === restaurant._id}
                   onConfirm={() => deleteRestaurant(restaurant)}
                 />

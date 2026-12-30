@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -33,6 +33,11 @@ export default function ProfileScreen() {
 
   const favorites = restaurants.filter((r) => favoriteRestaurantIds.includes(r.id));
 
+  const webFrame =
+    Platform.OS === 'web'
+      ? ({ width: '100%', maxWidth: 680, alignSelf: 'center' } as const)
+      : undefined;
+
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
@@ -42,6 +47,7 @@ export default function ProfileScreen() {
             cartCount > 0 ? layout.bottomClearanceWithCart : layout.bottomClearance,
         }}
       >
+        <View style={webFrame}>
         {/* Editorial Header */}
         <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 18 }}>
           <Text
@@ -490,6 +496,7 @@ export default function ProfileScreen() {
               <ChevronRight size={17} color={colors.textTertiary} strokeWidth={1.8} />
             </View>
           </View>
+        </View>
         </View>
       </ScrollView>
     </SafeAreaView>

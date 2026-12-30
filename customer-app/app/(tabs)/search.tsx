@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -74,8 +75,14 @@ export default function SearchScreen() {
   const noMatches =
     hasQuery && results.restaurants.length === 0 && results.dishes.length === 0;
 
+  const webFrame =
+    Platform.OS === 'web'
+      ? ({ width: '100%', maxWidth: 680, alignSelf: 'center' } as const)
+      : undefined;
+
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={[{ flex: 1 }, webFrame]}>
       {/* Editorial Title */}
       <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 14 }}>
         <Text
@@ -508,6 +515,7 @@ export default function SearchScreen() {
           </View>
         )}
       </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }

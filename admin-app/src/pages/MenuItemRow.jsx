@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import ConfirmInline from '../components/ConfirmInline';
 import InitialsTile from '../components/InitialsTile';
 import Toggle from '../components/Toggle';
 import VegMarker from '../components/VegMarker';
@@ -9,8 +10,6 @@ export default function MenuItemRow({ item, selected, onSelect, onPatch, onEdit,
   const [price, setPrice] = useState(String(item.price ?? ''));
   const [priceError, setPriceError] = useState('');
   const [pricePending, setPricePending] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [imagePending, setImagePending] = useState(false);
   const fileRef = useRef(null);
 
@@ -107,24 +106,33 @@ export default function MenuItemRow({ item, selected, onSelect, onPatch, onEdit,
       <div className="availability-cell">
         <Toggle checked={item.available !== false} label={`${item.name} available`} disabled={busy} onChange={toggleAvailability} />
       </div>
-      <div className="item-menu-wrap">
-        <button className="icon-button kebab-button" aria-label={`Actions for ${item.name}`} aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>•••</button>
-        {menuOpen && (
-          <div className="item-menu">
-            <button onClick={() => { onEdit(item); setMenuOpen(false); }}>Edit</button>
-            <button disabled={imagePending} onClick={() => fileRef.current?.click()}>{imagePending ? 'Uploading…' : 'Change image'}</button>
-            <button className="menu-danger" onClick={() => { setDeleteConfirm(true); setMenuOpen(false); }}>Delete</button>
-          </div>
-        )}
+      <div className="item-actions-bar">
+        <button
+          type="button"
+          className="button-text"
+          disabled={busy || imagePending}
+          onClick={() => fileRef.current?.click()}
+          title="Replace dish image"
+        >
+          {imagePending ? 'Uploading…' : 'Photo'}
+        </button>
+        <button
+          type="button"
+          className="button button-secondary button-small"
+          disabled={busy}
+          onClick={() => onEdit(item)}
+        >
+          Edit
+        </button>
+        <ConfirmInline
+          label="Delete"
+          confirmLabel="Confirm?"
+          tone="danger"
+          disabled={busy}
+          onConfirm={() => onDelete(item)}
+        />
         <input ref={fileRef} className="visually-hidden" type="file" accept="image/*" onChange={changeImage} />
       </div>
-      {deleteConfirm && (
-        <div className="item-delete-confirm" role="group" aria-label={`Delete ${item.name}`}>
-          <span>Delete {item.name}?</span>
-          <button className="button-text is-danger" disabled={busy} onClick={() => onDelete(item)}>Yes</button>
-          <button className="button-text" onClick={() => setDeleteConfirm(false)}>No</button>
-        </div>
-      )}
     </div>
   );
 }

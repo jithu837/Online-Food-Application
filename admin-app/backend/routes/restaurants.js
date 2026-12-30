@@ -42,6 +42,8 @@ router.patch('/:id/menu/:itemId', async (req, res) => {
 router.delete('/:id/menu/:itemId', async (req, res) => {
   const r = await Restaurant.findById(req.params.id);
   if (!r) return res.status(404).json({ message: 'Restaurant not found.' });
+  const item = r.menu.id(req.params.itemId);
+  if (!item) return res.status(404).json({ message: 'Menu item not found.' });
   r.menu.pull(req.params.itemId);
   await r.save();
   res.json(r);

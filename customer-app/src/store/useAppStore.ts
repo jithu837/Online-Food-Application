@@ -6,6 +6,7 @@ import {
   fetchBackendRestaurants,
   mapBackendOrder,
   mapBackendRestaurant,
+  optimizeCloudinaryUrl,
 } from '@/lib/api';
 import {
   AddOnOption,
@@ -177,10 +178,12 @@ export const useAppStore = create<AppState>((set, get) => ({
                 cuisineSubtitle: local.cuisineSubtitle,
                 chefNote: local.chefNote,
                 badge: base.isPureVeg ? 'Pure Veg' : local.badge,
-                coverImage:
+                coverImage: optimizeCloudinaryUrl(
                   raw.image && raw.image.trim().length > 0
                     ? raw.image.trim()
                     : local.coverImage,
+                  960
+                ),
                 dishes: base.dishes.map((d) => {
                   const localDish = local.dishes.find(
                     (ld) => ld.name.toLowerCase() === d.name.toLowerCase()
@@ -189,9 +192,11 @@ export const useAppStore = create<AppState>((set, get) => ({
                   return {
                     ...d,
                     description: d.description || localDish.description,
-                    image:
+                    image: optimizeCloudinaryUrl(
                       raw.menu?.find((m) => m._id === d.id)?.image?.trim() ||
-                      localDish.image,
+                        localDish.image,
+                      480
+                    ),
                     isSignature: localDish.isSignature,
                     isBestseller: localDish.isBestseller,
                     prepTime: localDish.prepTime,

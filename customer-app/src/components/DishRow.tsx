@@ -11,6 +11,7 @@ import { Dish } from '@/types';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { formatPrice } from '@/utils/format';
 import { haptics } from '@/utils/haptics';
+import { optimizeCloudinaryUrl } from '@/lib/api';
 import { VegBadge } from './VegBadge';
 
 interface DishRowProps {
@@ -164,10 +165,11 @@ export function DishRow({
             }}
           >
             <Image
-              source={{ uri: dish.image }}
+              source={{ uri: optimizeCloudinaryUrl(dish.image, 320) }}
+              recyclingKey={dish.id}
               style={{ width: '100%', height: '100%' }}
               contentFit="cover"
-              transition={280}
+              transition={140}
               cachePolicy="memory-disk"
             />
           </View>

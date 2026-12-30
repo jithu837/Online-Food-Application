@@ -7,11 +7,19 @@ import { money } from '../lib/format';
 
 const EDIT_FIELDS = ['name', 'cuisine', 'address', 'offerText', 'deliveryMinutes', 'costForTwo', 'isPureVeg'];
 
-export default function RestaurantDetail({ restaurant, onBack, onUpdate, onDelete, request, upload, notify }) {
+export default function RestaurantDetail({ restaurant, onBack, onUpdate, onDelete, request, upload, notify, focusMenu = false }) {
   const [form, setForm] = useState({});
   const [pending, setPending] = useState(false);
   const [togglePending, setTogglePending] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!focusMenu) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById('menu-items-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focusMenu, restaurant._id]);
 
   async function handleDelete() {
     setDeleting(true);
@@ -81,6 +89,13 @@ export default function RestaurantDetail({ restaurant, onBack, onUpdate, onDelet
           </div>
         </div>
         <div className="detail-online">
+          <button
+            type="button"
+            className="button button-secondary button-small"
+            onClick={() => document.getElementById('menu-items-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            Manage items ({restaurant.menu?.length || 0})
+          </button>
           <span>{restaurant.isOpen ? 'Online' : 'Offline'}</span>
           <Toggle checked={Boolean(restaurant.isOpen)} label={`${restaurant.name} online`} disabled={togglePending} onChange={setOnline} />
         </div>

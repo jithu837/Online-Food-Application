@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { MotiView } from 'moti';
@@ -51,8 +51,14 @@ export default function OrdersScreen() {
   const activeOrders = orders.filter((o) => o.status !== 'delivered');
   const pastOrders = orders.filter((o) => o.status === 'delivered');
 
+  const webFrame =
+    Platform.OS === 'web'
+      ? ({ width: '100%', maxWidth: 680, alignSelf: 'center' } as const)
+      : undefined;
+
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={[{ flex: 1 }, webFrame]}>
       <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 14 }}>
         <Text
           style={{
@@ -416,6 +422,7 @@ export default function OrdersScreen() {
           </View>
         ) : null}
       </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }

@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
+import ConfirmInline from '../components/ConfirmInline';
 import Drawer from '../components/Drawer';
 import ImageUpload from '../components/ImageUpload';
 import MenuItemRow from './MenuItemRow';
-import { money } from '../lib/format';
 
 const EMPTY_ITEM = { name: '', description: '', price: '', isVeg: true, available: true, category: 'Recommended', image: '' };
 const ITEM_FIELDS = ['name', 'description', 'price', 'isVeg', 'available', 'category', 'image'];
 
-function ItemDrawer({ existing, categories, upload, onClose, onSave }) {
+function ItemDrawer({ existing, categories, upload, onClose, onSave, onDelete }) {
   const [form, setForm] = useState(existing ? { ...EMPTY_ITEM, ...existing } : EMPTY_ITEM);
   const [newCategory, setNewCategory] = useState('');
   const [showNewCategory, setShowNewCategory] = useState(false);
@@ -82,6 +82,17 @@ function ItemDrawer({ existing, categories, upload, onClose, onSave }) {
       <label className="check-label"><input type="checkbox" checked={Boolean(form.isVeg)} onChange={event => update('isVeg', event.target.checked)} /> Vegetarian</label>
       <label className="check-label"><input type="checkbox" checked={Boolean(form.available)} onChange={event => update('available', event.target.checked)} /> Available to customers</label>
       <div className="drawer-form-actions">
+        {existing && onDelete && (
+          <div style={{ marginRight: 'auto' }}>
+            <ConfirmInline
+              label="Delete item"
+              confirmLabel="Confirm delete?"
+              tone="danger"
+              disabled={pending || imagePending}
+              onConfirm={() => onDelete(existing)}
+            />
+          </div>
+        )}
         <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
         <button type="submit" className="button button-primary" disabled={pending || imagePending}>{pending ? 'Saving…' : existing ? 'Save changes' : 'Add item'}</button>
       </div>
@@ -96,13 +107,33 @@ export default function MenuManager({ restaurant, request, upload, notify, onRes
   const [pendingIds, setPendingIds] = useState(() => new Set());
   const [bulkProgress, setBulkProgress] = useState('');
   const [bulkPending, setBulkPending] = useState(false);
+  const [search, setSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState('All');
 
   const menu = restaurant.menu || [];
   const categories = useMemo(() => [...new Set(menu.map(item => item.category || 'Recommended'))], [menu]);
-  const grouped = useMemo(() => categories.map(category => ({
-    category,
-    items: menu.filter(item => (item.category || 'Recommended') === category)
-  })), [categories, menu]);
+  const filteredMenu = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return menu.filter(item => {
+      const cat = item.category || 'Recommended';
+      if (activeCategory !== 'All' && cat !== activeCategory) return false;
+      if (!q) return true;
+      return (
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.description || '').toLowerCase().includes(q) ||
+        cat.toLowerCase().includes(q)
+      );
+    });
+  }, [menu, search, activeCategory]);
+  const grouped = useMemo(() => {
+    const cats = activeCategory === 'All' ? categories : [activeCategory];
+    return cats
+      .map(category => ({
+        category,
+        items: filteredMenu.filter(item => (item.category || 'Recommended') === category)
+      }))
+      .filter(group => group.items.length > 0);
+  }, [activeCategory, categories, filteredMenu]);
 
   async function patchItem(item, fields) {
     setPendingIds(current => new Set([...current, item._id]));
@@ -155,6 +186,7 @@ export default function MenuManager({ restaurant, request, upload, notify, onRes
         next.delete(item._id);
         return next;
       });
+      setDrawerItem(current => (current?._id === item._id ? undefined : current));
       notify(`${item.name} deleted.`);
     } catch (error) {
       notify(error.message || 'Could not delete menu item.');
@@ -164,6 +196,34 @@ export default function MenuManager({ restaurant, request, upload, notify, onRes
         next.delete(item._id);
         return next;
       });
+    }
+  }
+
+  async function bulkDelete() {
+    const ids = [...selectedIds];
+    setBulkPending(true);
+    setBulkProgress(`0 of ${ids.length} deleted`);
+    let latest = restaurant;
+    let deletedCount = 0;
+    try {
+      for (let index = 0; index < ids.length; index += 1) {
+        const target = menu.find(item => item._id === ids[index]);
+        if (!target) continue;
+        try {
+          latest = await request(`/restaurants/${restaurant._id}/menu/${target._id}`, { method: 'DELETE' });
+          onRestaurantUpdate(latest);
+          deletedCount += 1;
+          setBulkProgress(`${deletedCount} of ${ids.length} deleted`);
+        } catch (error) {
+          notify(error.message || 'Some menu items could not be deleted.');
+          break;
+        }
+      }
+      if (deletedCount > 0) notify(`${deletedCount} item${deletedCount === 1 ? '' : 's'} deleted.`);
+    } finally {
+      setBulkPending(false);
+      setSelectedIds(new Set());
+      window.setTimeout(() => setBulkProgress(''), 1600);
     }
   }
 
@@ -204,21 +264,60 @@ export default function MenuManager({ restaurant, request, upload, notify, onRes
   }
 
   return (
-    <section className="menu-manager">
+    <section className="menu-manager" id="menu-items-section">
       <div className="section-heading menu-manager-heading">
-        <div><h3>Menu</h3><p>{menu.length} items across {categories.length} categories</p></div>
-        <button className="button button-primary" onClick={() => setDrawerItem(null)}>Add item</button>
+        <div>
+          <h3>Manage Menu Items</h3>
+          <p>{filteredMenu.length} of {menu.length} items across {categories.length} categories</p>
+        </div>
+        <button className="button button-primary" onClick={() => setDrawerItem(null)}>+ Add item</button>
+      </div>
+      <div className="menu-toolbar">
+        <div className="search-pill-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#a8a29e" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            className="search-pill-input"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="Search dishes, ingredients, or category…"
+          />
+          {search && (
+            <button type="button" className="button-text" onClick={() => setSearch('')}>Clear</button>
+          )}
+        </div>
+        <div className="menu-cat-chips">
+          {['All', ...categories].map(cat => (
+            <button
+              key={cat}
+              type="button"
+              className={`filter-chip ${activeCategory === cat ? 'is-selected' : ''}`}
+              onClick={() => setActiveCategory(cat)}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
       </div>
       {selectedIds.size > 0 && (
         <div className="bulk-actions">
           <span>{selectedIds.size} selected</span>
-          <button className="button button-secondary" disabled={bulkPending} onClick={() => bulkAvailability(false)}>{bulkPending ? 'Updating…' : 'Mark unavailable'}</button>
-          <button className="button button-secondary" disabled={bulkPending} onClick={() => bulkAvailability(true)}>{bulkPending ? 'Updating…' : 'Mark available'}</button>
+          <button className="button button-secondary button-small" disabled={bulkPending} onClick={() => bulkAvailability(false)}>{bulkPending ? 'Updating…' : 'Mark unavailable'}</button>
+          <button className="button button-secondary button-small" disabled={bulkPending} onClick={() => bulkAvailability(true)}>{bulkPending ? 'Updating…' : 'Mark available'}</button>
+          <ConfirmInline
+            label="Delete selected"
+            confirmLabel={`Delete ${selectedIds.size}?`}
+            tone="danger"
+            disabled={bulkPending}
+            onConfirm={bulkDelete}
+          />
           {bulkProgress && <span className="field-hint">{bulkProgress}</span>}
           <button className="button-text" disabled={bulkPending} onClick={() => setSelectedIds(new Set())}>Clear</button>
         </div>
       )}
-      {grouped.length === 0 && <p className="empty-line">No menu items yet.</p>}
+      {grouped.length === 0 && <p className="empty-line">{menu.length === 0 ? 'No menu items yet.' : 'No items match your search or category filter.'}</p>}
       <div className="menu-category-list">
         {grouped.map(group => (
           <section className="menu-category" key={group.category}>
@@ -245,7 +344,14 @@ export default function MenuManager({ restaurant, request, upload, notify, onRes
       </div>
       {drawerItem !== undefined && (
         <Drawer title={drawerItem?._id ? 'Edit menu item' : 'Add menu item'} onClose={() => setDrawerItem(undefined)}>
-          <ItemDrawer existing={drawerItem?._id ? drawerItem : null} categories={categories} upload={upload} onClose={() => setDrawerItem(undefined)} onSave={saveDrawer} />
+          <ItemDrawer
+            existing={drawerItem?._id ? drawerItem : null}
+            categories={categories}
+            upload={upload}
+            onClose={() => setDrawerItem(undefined)}
+            onSave={saveDrawer}
+            onDelete={deleteItem}
+          />
         </Drawer>
       )}
     </section>

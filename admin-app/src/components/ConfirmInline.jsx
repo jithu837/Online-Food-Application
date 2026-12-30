@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export default function ConfirmInline({ label, confirmLabel = 'Confirm', onConfirm, disabled = false }) {
+export default function ConfirmInline({ label, confirmLabel = 'Confirm', onConfirm, disabled = false, tone = 'default' }) {
   const [armed, setArmed] = useState(false);
 
   useEffect(() => {
@@ -12,7 +12,7 @@ export default function ConfirmInline({ label, confirmLabel = 'Confirm', onConfi
   return (
     <button
       type="button"
-      className={`button-text ${armed ? 'is-danger' : ''}`}
+      className={`button-text ${armed || tone === 'danger' ? 'is-danger' : ''} ${armed ? 'is-armed' : ''}`}
       disabled={disabled}
       onClick={() => {
         if (armed) {

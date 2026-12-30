@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,10 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
   );
 
   const bottomPadding = Math.max(insets.bottom, 10);
+  const webWrap =
+    Platform.OS === 'web'
+      ? ({ width: '100%', maxWidth: 680, alignSelf: 'center' } as const)
+      : undefined;
 
   return (
     <View
@@ -35,7 +39,9 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
       }}
     >
       {/* Floating Glassmorphic Cart Bar positioned smoothly above Tab Bar */}
-      <FloatingCartBar bottomOffset={12} />
+      <View pointerEvents="box-none" style={webWrap}>
+        <FloatingCartBar bottomOffset={12} />
+      </View>
 
       {/* Translucent expo-blur Bottom Tab Bar */}
       <BlurView
@@ -44,12 +50,15 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
         style={{
           borderTopWidth: 1,
           borderTopColor: 'rgba(231, 229, 228, 0.85)',
-          backgroundColor: 'rgba(250, 248, 245, 0.82)',
+          backgroundColor: 'rgba(250, 248, 245, 0.86)',
           paddingBottom: bottomPadding,
           paddingTop: 10,
         }}
       >
-        <View className="flex-row items-center justify-around" style={{ paddingHorizontal: 10 }}>
+        <View
+          className="flex-row items-center justify-around"
+          style={[{ paddingHorizontal: 10 }, webWrap]}
+        >
           {state.routes.map((route, idx) => {
             const config = TAB_CONFIG[route.name];
             if (!config) return null;
