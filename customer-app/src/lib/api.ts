@@ -13,7 +13,12 @@ function resolveApiBase(): string {
   if (envUrl) return envUrl.replace(/\/+$/, '');
 
   if (Platform.OS === 'web') {
-    return 'http://localhost:5000/api';
+    const isLocal =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    return isLocal
+      ? 'http://localhost:5000/api'
+      : 'https://online-food-application-1.onrender.com/api';
   }
 
   const hostUri = Constants.expoConfig?.hostUri;

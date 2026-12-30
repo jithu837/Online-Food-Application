@@ -1,4 +1,13 @@
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const isLocalHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+const BASE = (
+  import.meta.env.VITE_API_URL ||
+  (isLocalHost
+    ? 'http://localhost:5000/api'
+    : 'https://online-food-application-1.onrender.com/api')
+).replace(/\/+$/, '');
 
 export async function api(path, { method = 'GET', body, token, onUnauthorized } = {}) {
   const headers = {};
