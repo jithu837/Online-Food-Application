@@ -25,6 +25,13 @@ app.use(cors({
 }));
 app.use(express.json());
 
+app.get('/', (req, res) =>
+  res.json({
+    ok: true,
+    service: 'CraveBite API',
+    endpoints: ['/api/health', '/api/restaurants', '/api/orders', '/api/upload'],
+  })
+);
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/restaurants', require('./routes/restaurants'))

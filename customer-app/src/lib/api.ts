@@ -8,18 +8,22 @@ import { CuisineKey, Dish, Order, OrderStatus, Restaurant } from '@/types';
  * - On web, defaults to http://localhost:5000/api (CORS allowed on port 5173)
  * - On Expo Go (device), uses the LAN host IP if available, else localhost:5000
  */
+const PROD_API_URL = 'https://online-food-application-1.onrender.com/api';
+const LOCAL_API_URL = 'http://localhost:5000/api';
+
 function resolveApiBase(): string {
-  const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (envUrl) return envUrl.replace(/\/+$/, '');
+  const envUrl = (process.env.EXPO_PUBLIC_API_URL?.trim() || '').replace(/\/+$/, '');
+  const isLocalEnvUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(envUrl);
 
   if (Platform.OS === 'web') {
     const isLocal =
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    return isLocal
-      ? 'http://localhost:5000/api'
-      : 'https://online-food-application-1.onrender.com/api';
+    if (isLocal) return envUrl || LOCAL_API_URL;
+    return envUrl && !isLocalEnvUrl ? envUrl : PROD_API_URL;
   }
+
+  if (envUrl && !isLocalEnvUrl) return envUrl;
 
   const hostUri = Constants.expoConfig?.hostUri;
   if (hostUri) {
@@ -29,7 +33,7 @@ function resolveApiBase(): string {
     }
   }
 
-  return 'http://localhost:5000/api';
+  return envUrl || PROD_API_URL;
 }
 
 export const API_BASE_URL = resolveApiBase();

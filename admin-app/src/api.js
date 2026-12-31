@@ -2,12 +2,14 @@ const isLocalHost =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-const BASE = (
-  import.meta.env.VITE_API_URL ||
-  (isLocalHost
-    ? 'http://localhost:5000/api'
-    : 'https://online-food-application-1.onrender.com/api')
-).replace(/\/+$/, '');
+const PROD_API_URL = 'https://online-food-application-1.onrender.com/api';
+const LOCAL_API_URL = 'http://localhost:5000/api';
+const envUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const isLocalEnvUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(envUrl);
+
+const BASE = isLocalHost
+  ? (envUrl || LOCAL_API_URL)
+  : (envUrl && !isLocalEnvUrl ? envUrl : PROD_API_URL);
 
 export async function api(path, { method = 'GET', body, token, onUnauthorized } = {}) {
   const headers = {};
