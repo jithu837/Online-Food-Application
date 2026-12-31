@@ -21,7 +21,9 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { colors } from '@/theme/tokens';
 import { useAppStore } from '@/store/useAppStore';
+import { subscribeToAuthChanges } from '@/lib/firebase';
 import { AddressSheet } from '@/components/AddressSheet';
+import { AuthSheet } from '@/components/AuthSheet';
 import { FiltersSheet } from '@/components/FiltersSheet';
 import { DishCustomizationSheet } from '@/components/DishCustomizationSheet';
 import { CartSheet } from '@/components/CartSheet';
@@ -48,9 +50,17 @@ export default function RootLayout() {
   }, [fontsLoaded, fontError]);
 
   const syncWithBackend = useAppStore((s) => s.syncWithBackend);
+  const setAuthUser = useAppStore((s) => s.setAuthUser);
   useEffect(() => {
     syncWithBackend();
   }, [syncWithBackend]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAuthChanges((user) => {
+      setAuthUser(user);
+    });
+    return unsubscribe;
+  }, [setAuthUser]);
 
   if (!fontsLoaded && !fontError) {
     return null;
@@ -79,6 +89,7 @@ export default function RootLayout() {
 
           {/* Global Bottom Sheets (native @gorhom/bottom-sheet, animated Modal on web) */}
           <AddressSheet />
+          <AuthSheet />
           <FiltersSheet />
           <DishCustomizationSheet />
           <CartSheet />

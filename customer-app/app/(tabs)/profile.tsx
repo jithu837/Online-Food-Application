@@ -8,6 +8,8 @@ import {
   CreditCard,
   Heart,
   Leaf,
+  LogIn,
+  LogOut,
   MapPin,
   ShieldCheck,
   Sparkles,
@@ -17,6 +19,7 @@ import {
   selectCartCount,
   useAppStore,
 } from '@/store/useAppStore';
+import { signOutUser } from '@/lib/firebase';
 import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
@@ -27,11 +30,32 @@ export default function ProfileScreen() {
   const toggleVegMode = useAppStore((s) => s.toggleVegMode);
   const activeAddress = useAppStore(selectActiveAddress);
   const openAddressSheet = useAppStore((s) => s.openAddressSheet);
+  const openAuthSheet = useAppStore((s) => s.openAuthSheet);
+  const authUser = useAppStore((s) => s.authUser);
+  const showToast = useAppStore((s) => s.showToast);
   const favoriteRestaurantIds = useAppStore((s) => s.favoriteRestaurantIds);
   const ordersCount = useAppStore((s) => s.orders.length);
   const cartCount = useAppStore(selectCartCount);
 
   const favorites = restaurants.filter((r) => favoriteRestaurantIds.includes(r.id));
+
+  const handleSignOut = async () => {
+    haptics.medium();
+    try {
+      await signOutUser();
+      showToast({
+        title: 'Signed out',
+        subtitle: 'You can sign back in anytime.',
+        tone: 'espresso',
+      });
+    } catch {
+      showToast({
+        title: 'Could not sign out',
+        subtitle: 'Please try again.',
+        tone: 'bronze',
+      });
+    }
+  };
 
   const webFrame =
     Platform.OS === 'web'
@@ -91,37 +115,177 @@ export default function ProfileScreen() {
                   CraveBite Privé
                 </Text>
               </View>
-              <Text
-                style={{
-                  fontFamily: fonts.sans,
-                  fontSize: 11,
-                  color: 'rgba(250,248,245,0.6)',
-                }}
-              >
-                Member since 2025
-              </Text>
+              {authUser ? (
+                <Pressable
+                  onPress={handleSignOut}
+                  hitSlop={8}
+                  className="flex-row items-center rounded-full active:opacity-75"
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    backgroundColor: 'rgba(250,248,245,0.1)',
+                    gap: 5,
+                  }}
+                >
+                  <LogOut size={11} color={colors.surface} strokeWidth={2} />
+                  <Text
+                    style={{
+                      fontFamily: fonts.sansSemiBold,
+                      fontSize: 10.5,
+                      color: colors.surface,
+                    }}
+                  >
+                    Sign Out
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text
+                  style={{
+                    fontFamily: fonts.sans,
+                    fontSize: 11,
+                    color: 'rgba(250,248,245,0.6)',
+                  }}
+                >
+                  Guest Access
+                </Text>
+              )}
             </View>
 
-            <Text
-              style={{
-                fontFamily: fonts.serifBold,
-                fontSize: 30,
-                color: colors.surface,
-                marginTop: 16,
-              }}
-            >
-              Ananya Mehta
-            </Text>
-            <Text
-              style={{
-                fontFamily: fonts.sans,
-                fontSize: 12.5,
-                color: 'rgba(250,248,245,0.72)',
-                marginTop: 2,
-              }}
-            >
-              ananya.mehta@example.com
-            </Text>
+            {authUser ? (
+              <>
+                <View className="flex-row items-center" style={{ marginTop: 16, gap: 13 }}>
+                  {authUser.photoURL ? (
+                    <Image
+                      source={{ uri: authUser.photoURL }}
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 24,
+                        borderWidth: 1,
+                        borderColor: colors.bronzeMuted,
+                      }}
+                    />
+                  ) : (
+                    <View
+                      className="items-center justify-center rounded-full"
+                      style={{
+                        width: 48,
+                        height: 48,
+                        backgroundColor: 'rgba(180,132,92,0.22)',
+                        borderWidth: 1,
+                        borderColor: colors.bronzeMuted,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: fonts.serifBold,
+                          fontSize: 22,
+                          color: colors.bronzeMuted,
+                        }}
+                      >
+                        {(authUser.displayName[0] || 'C').toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontFamily: fonts.serifBold,
+                        fontSize: 28,
+                        color: colors.surface,
+                      }}
+                    >
+                      {authUser.displayName}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontFamily: fonts.sans,
+                        fontSize: 12.5,
+                        color: 'rgba(250,248,245,0.72)',
+                        marginTop: 1,
+                      }}
+                    >
+                      {authUser.email}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text
+                  style={{
+                    fontFamily: fonts.serifBold,
+                    fontSize: 28,
+                    lineHeight: 32,
+                    color: colors.surface,
+                    marginTop: 14,
+                  }}
+                >
+                  Sign in to CraveBite
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: fonts.sans,
+                    fontSize: 12.5,
+                    lineHeight: 18,
+                    color: 'rgba(250,248,245,0.72)',
+                    marginTop: 4,
+                  }}
+                >
+                  Save your favourite kitchens, track live orders, and enjoy effortless checkout.
+                </Text>
+                <View className="flex-row" style={{ marginTop: 16, gap: 10 }}>
+                  <Pressable
+                    onPress={() => {
+                      haptics.light();
+                      openAuthSheet('login');
+                    }}
+                    className="flex-1 flex-row items-center justify-center rounded-full active:opacity-85"
+                    style={{
+                      height: 42,
+                      backgroundColor: colors.surface,
+                      gap: 6,
+                    }}
+                  >
+                    <LogIn size={14} color={colors.espresso} strokeWidth={2.1} />
+                    <Text
+                      style={{
+                        fontFamily: fonts.sansSemiBold,
+                        fontSize: 12.5,
+                        color: colors.espresso,
+                      }}
+                    >
+                      Sign In
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      haptics.light();
+                      openAuthSheet('signup');
+                    }}
+                    className="flex-1 items-center justify-center rounded-full active:opacity-85"
+                    style={{
+                      height: 42,
+                      backgroundColor: 'rgba(180,132,92,0.2)',
+                      borderWidth: 1,
+                      borderColor: colors.bronzeMuted,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fonts.sansSemiBold,
+                        fontSize: 12.5,
+                        color: colors.surface,
+                      }}
+                    >
+                      Create Account
+                    </Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
 
             <View
               className="flex-row"

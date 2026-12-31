@@ -1,0 +1,186 @@
+import { Platform } from 'react-native';
+import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
+import { Analytics, getAnalytics, isSupported, logEvent } from 'firebase/analytics';
+import {
+  Auth,
+  GoogleAuthProvider,
+  User,
+  createUserWithEmailAndPassword,
+  getAuth,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
+
+const firebaseConfig = {
+  apiKey:
+    process.env.EXPO_PUBLIC_FIREBASE_API_KEY ||
+    'AIzaSyCWzhCQd4-6T8619LSU76LtnnI_DAywrOU',
+  authDomain:
+    process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ||
+    'online-food-application.firebaseapp.com',
+  projectId:
+    process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || 'online-food-application',
+  storageBucket:
+    process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+    'online-food-application.firebasestorage.app',
+  messagingSenderId:
+    process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '895320002825',
+  appId:
+    process.env.EXPO_PUBLIC_FIREBASE_APP_ID ||
+    '1:895320002825:web:f619a7e8875843ef3703d8',
+  measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID || 'G-P74Z4HXKY7',
+};
+
+export interface AuthUserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string;
+}
+
+const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const auth: Auth = getAuth(app);
+
+let analyticsPromise: Promise<Analytics | null> | null = null;
+
+function getAnalyticsSafe(): Promise<Analytics | null> {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return Promise.resolve(null);
+  }
+  if (!analyticsPromise) {
+    analyticsPromise = isSupported()
+      .then((supported) => (supported ? getAnalytics(app) : null))
+      .catch(() => null);
+  }
+  return analyticsPromise;
+}
+
+// Kick off Analytics initialization safely on web clients
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  getAnalyticsSafe().catch(() => {});
+}
+
+export async function trackEvent(
+  eventName: string,
+  params?: Record<string, string | number | boolean>
+): Promise<void> {
+  try {
+    const analytics = await getAnalyticsSafe();
+    if (!analytics) return;
+    logEvent(analytics, eventName, params);
+  } catch {
+    // Analytics must never interrupt user flows
+  }
+}
+
+export function mapFirebaseUser(user: User | null): AuthUserProfile | null {
+  if (!user) return null;
+  const email = user.email ?? '';
+  const fallbackName = email ? email.split('@')[0] : 'CraveBite Guest';
+  return {
+    uid: user.uid,
+    email,
+    displayName: user.displayName?.trim() || fallbackName,
+    photoURL: user.photoURL ?? undefined,
+  };
+}
+
+export function subscribeToAuthChanges(
+  callback: (user: AuthUserProfile | null) => void
+): () => void {
+  return onAuthStateChanged(auth, (user) => {
+    callback(mapFirebaseUser(user));
+  });
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string
+): Promise<AuthUserProfile> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  const profile = mapFirebaseUser(cred.user);
+  if (!profile) throw new Error('Unable to load user profile.');
+  trackEvent('login', { method: 'email' });
+  return profile;
+}
+
+export async function signUpWithEmail(
+  name: string,
+  email: string,
+  password: string
+): Promise<AuthUserProfile> {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const trimmedName = name.trim();
+  if (trimmedName) {
+    await updateProfile(cred.user, { displayName: trimmedName });
+  }
+  const profile = mapFirebaseUser({
+    ...cred.user,
+    displayName: trimmedName || cred.user.displayName,
+  } as User);
+  if (!profile) throw new Error('Unable to create user profile.');
+  trackEvent('sign_up', { method: 'email' });
+  return profile;
+}
+
+export async function signInWithGoogle(): Promise<AuthUserProfile> {
+  if (Platform.OS !== 'web') {
+    throw new Error('Google sign-in is available on web. Please use email and password here.');
+  }
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+  const profile = mapFirebaseUser(cred.user);
+  if (!profile) throw new Error('Unable to complete Google sign-in.');
+  trackEvent('login', { method: 'google' });
+  return profile;
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+  trackEvent('password_reset_request');
+}
+
+export async function signOutUser(): Promise<void> {
+  await signOut(auth);
+  trackEvent('logout');
+}
+
+export function friendlyAuthError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  switch (code) {
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/invalid-credential':
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+      return 'Incorrect email or password. Please try again.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Try signing in.';
+    case 'auth/weak-password':
+      return 'Please choose a password of at least 6 characters.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/popup-closed-by-user':
+      return 'Sign-in window was closed before completing.';
+    case 'auth/popup-blocked':
+      return 'Pop-up was blocked by your browser. Please allow pop-ups and try again.';
+    case 'auth/operation-not-allowed':
+      return 'This sign-in method is not enabled yet in Firebase Console.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your internet connection.';
+    default:
+      return err instanceof Error && err.message
+        ? err.message
+        : 'Unable to authenticate right now.';
+  }
+}
+
+export { app as firebaseApp, auth as firebaseAuth };

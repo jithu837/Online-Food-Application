@@ -8,6 +8,7 @@ import {
   mapBackendRestaurant,
   optimizeCloudinaryUrl,
 } from '@/lib/api';
+import { AuthUserProfile, trackEvent } from '@/lib/firebase';
 import {
   AddOnOption,
   Address,
@@ -65,10 +66,16 @@ interface AppState {
   // Orders
   orders: Order[];
 
+  // Auth (Firebase)
+  authUser: AuthUserProfile | null;
+  authReady: boolean;
+
   // UI Sheet triggers
   addressSheetOpen: boolean;
   cartSheetOpen: boolean;
   filtersSheetOpen: boolean;
+  authSheetOpen: boolean;
+  authSheetMode: 'login' | 'signup';
   activeCustomizationDish: { dish: Dish; restaurantName: string } | null;
   toast: ToastMessage | null;
 
@@ -111,6 +118,9 @@ interface AppState {
   placeOrder: () => Promise<{ order: Order | null; synced: boolean; error?: string }>;
   reorderPastOrder: (order: Order) => void;
 
+  setAuthUser: (user: AuthUserProfile | null) => void;
+  openAuthSheet: (mode?: 'login' | 'signup') => void;
+  closeAuthSheet: () => void;
   openAddressSheet: () => void;
   closeAddressSheet: () => void;
   openCartSheet: () => void;
@@ -145,9 +155,14 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   orders: INITIAL_ORDERS,
 
+  authUser: null,
+  authReady: false,
+
   addressSheetOpen: false,
   cartSheetOpen: false,
   filtersSheetOpen: false,
+  authSheetOpen: false,
+  authSheetMode: 'login',
   activeCustomizationDish: null,
   toast: null,
 
@@ -318,6 +333,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => {
       const isFav = state.favoriteRestaurantIds.includes(restaurantId);
       const rest = state.restaurants.find((r) => r.id === restaurantId);
+      trackEvent(isFav ? 'remove_favorite' : 'add_favorite', {
+        restaurant_id: restaurantId,
+        restaurant_name: rest?.name ?? '',
+      });
       return {
         favoriteRestaurantIds: isFav
           ? state.favoriteRestaurantIds.filter((id) => id !== restaurantId)
@@ -399,6 +418,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         (sum, i) => sum + i.unitPrice * i.quantity,
         0
       );
+
+      trackEvent('add_to_cart', {
+        currency: 'INR',
+        value: unitPrice * quantity,
+        item_name: dish.name,
+        restaurant_name: restaurantName,
+      });
 
       return {
         cartItems: nextItems,
@@ -557,6 +583,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         restaurantId: targetRestaurantId,
       };
 
+      trackEvent('purchase', {
+        currency: 'INR',
+        value: total,
+        transaction_id: clientOrderId,
+        restaurant_name: restaurantName,
+      });
+
       set({
         orders: [syncedOrder, ...state.orders.filter((o) => o.id !== syncedOrder.id)],
         cartItems: [],
@@ -629,6 +662,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  setAuthUser: (authUser) => set({ authUser, authReady: true }),
+  openAuthSheet: (mode = 'login') =>
+    set({ authSheetOpen: true, authSheetMode: mode }),
+  closeAuthSheet: () => set({ authSheetOpen: false }),
   openAddressSheet: () => set({ addressSheetOpen: true }),
   closeAddressSheet: () => set({ addressSheetOpen: false }),
   openCartSheet: () => set({ cartSheetOpen: true }),
