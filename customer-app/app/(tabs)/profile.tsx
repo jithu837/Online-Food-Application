@@ -45,9 +45,10 @@ export default function ProfileScreen() {
       await signOutUser();
       showToast({
         title: 'Signed out',
-        subtitle: 'You can sign back in anytime.',
+        subtitle: 'See you next time on CraveBite.',
         tone: 'espresso',
       });
+      router.replace('/login');
     } catch {
       showToast({
         title: 'Could not sign out',

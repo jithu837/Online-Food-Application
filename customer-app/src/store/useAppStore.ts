@@ -69,6 +69,7 @@ interface AppState {
   // Auth (Firebase)
   authUser: AuthUserProfile | null;
   authReady: boolean;
+  guestMode: boolean;
 
   // UI Sheet triggers
   addressSheetOpen: boolean;
@@ -119,6 +120,7 @@ interface AppState {
   reorderPastOrder: (order: Order) => void;
 
   setAuthUser: (user: AuthUserProfile | null) => void;
+  continueAsGuest: () => void;
   openAuthSheet: (mode?: 'login' | 'signup') => void;
   closeAuthSheet: () => void;
   openAddressSheet: () => void;
@@ -157,6 +159,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   authUser: null,
   authReady: false,
+  guestMode: false,
 
   addressSheetOpen: false,
   cartSheetOpen: false,
@@ -662,7 +665,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  setAuthUser: (authUser) => set({ authUser, authReady: true }),
+  setAuthUser: (authUser) =>
+    set((state) => ({
+      authUser,
+      authReady: true,
+      guestMode: authUser ? false : state.guestMode,
+    })),
+  continueAsGuest: () => set({ guestMode: true }),
   openAuthSheet: (mode = 'login') =>
     set({ authSheetOpen: true, authSheetMode: mode }),
   closeAuthSheet: () => set({ authSheetOpen: false }),

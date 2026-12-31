@@ -7,7 +7,8 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { ChevronDown, Leaf, MapPin, ShoppingBag } from 'lucide-react-native';
+import { ChevronDown, Leaf, LogIn, MapPin, ShoppingBag } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import {
   selectActiveAddress,
   selectCartCount,
@@ -21,9 +22,11 @@ interface HeaderBarProps {
 }
 
 export function HeaderBar({ compact = false }: HeaderBarProps) {
+  const router = useRouter();
   const activeAddress = useAppStore(selectActiveAddress);
   const vegMode = useAppStore((s) => s.vegMode);
   const cartCount = useAppStore(selectCartCount);
+  const authUser = useAppStore((s) => s.authUser);
   const toggleVegMode = useAppStore((s) => s.toggleVegMode);
   const openAddressSheet = useAppStore((s) => s.openAddressSheet);
   const openCartSheet = useAppStore((s) => s.openCartSheet);
@@ -111,8 +114,31 @@ export function HeaderBar({ compact = false }: HeaderBarProps) {
         <ChevronDown size={14} color={colors.textSecondary} strokeWidth={1.8} />
       </Pressable>
 
-      {/* Right Controls: Circular Veg Mode Toggle + Cart Icon */}
+      {/* Right Controls: Sign In (when guest) + Veg Mode Toggle + Cart Icon */}
       <View className="flex-row items-center" style={{ gap: 10 }}>
+        {!authUser ? (
+          <Pressable
+            onPress={() => {
+              haptics.light();
+              router.push('/login');
+            }}
+            accessibilityLabel="Sign in"
+            className="items-center justify-center rounded-full active:opacity-80"
+            style={[
+              shadows.pill,
+              {
+                width: 40,
+                height: 40,
+                backgroundColor: colors.espresso,
+                borderWidth: 1,
+                borderColor: colors.borderBronze,
+              },
+            ]}
+          >
+            <LogIn size={16} color={colors.surface} strokeWidth={2} />
+          </Pressable>
+        ) : null}
+
         <Animated.View style={vegAnimStyle}>
           <Pressable
             onPress={handleToggleVeg}

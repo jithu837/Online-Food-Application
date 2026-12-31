@@ -3,7 +3,7 @@ import React, { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import {
@@ -51,6 +51,12 @@ export default function RootLayout() {
 
   const syncWithBackend = useAppStore((s) => s.syncWithBackend);
   const setAuthUser = useAppStore((s) => s.setAuthUser);
+  const authUser = useAppStore((s) => s.authUser);
+  const authReady = useAppStore((s) => s.authReady);
+  const guestMode = useAppStore((s) => s.guestMode);
+  const router = useRouter();
+  const segments = useSegments();
+
   useEffect(() => {
     syncWithBackend();
   }, [syncWithBackend]);
@@ -61,6 +67,18 @@ export default function RootLayout() {
     });
     return unsubscribe;
   }, [setAuthUser]);
+
+  // Show the full-screen luxury Login page on startup when signed out
+  useEffect(() => {
+    if (!fontsLoaded && !fontError) return;
+    if (!authReady) return;
+    const onLogin = segments[0] === 'login';
+    if (!authUser && !guestMode && !onLogin) {
+      router.replace('/login');
+    } else if (authUser && onLogin) {
+      router.replace('/(tabs)');
+    }
+  }, [fontsLoaded, fontError, authReady, authUser, guestMode, segments, router]);
 
   if (!fontsLoaded && !fontError) {
     return null;
@@ -79,6 +97,12 @@ export default function RootLayout() {
             }}
           >
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen
+              name="login"
+              options={{
+                animation: 'fade',
+              }}
+            />
             <Stack.Screen
               name="restaurant/[id]"
               options={{
