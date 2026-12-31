@@ -66,14 +66,16 @@ export default function ExploreScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const initialMount = useRef(true);
 
-  // Brief editorial shimmer on first reveal for tactile polish
+  // Brief editorial shimmer until real backend catalog arrives
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-      initialMount.current = false;
-    }, 520);
-    return () => clearTimeout(timer);
-  }, []);
+    if (restaurants.length > 0 || backendStatus === 'offline') {
+      const timer = setTimeout(() => {
+        setIsLoading(false);
+        initialMount.current = false;
+      }, 220);
+      return () => clearTimeout(timer);
+    }
+  }, [restaurants.length, backendStatus]);
 
   // Gentle shimmer transition when toggling Veg Mode
   useEffect(() => {

@@ -16,24 +16,18 @@ import {
 } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey:
-    process.env.EXPO_PUBLIC_FIREBASE_API_KEY ||
-    'AIzaSyCWzhCQd4-6T8619LSU76LtnnI_DAywrOU',
-  authDomain:
-    process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ||
-    'online-food-application.firebaseapp.com',
-  projectId:
-    process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || 'online-food-application',
-  storageBucket:
-    process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET ||
-    'online-food-application.firebasestorage.app',
-  messagingSenderId:
-    process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '895320002825',
-  appId:
-    process.env.EXPO_PUBLIC_FIREBASE_APP_ID ||
-    '1:895320002825:web:f619a7e8875843ef3703d8',
-  measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID || 'G-P74Z4HXKY7',
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || '',
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || '',
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || '',
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || '',
+  measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID || '',
 };
+
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId
+);
 
 export interface AuthUserProfile {
   uid: string;
@@ -42,13 +36,18 @@ export interface AuthUserProfile {
   photoURL?: string;
 }
 
-const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth: Auth = getAuth(app);
+const app: FirebaseApp | null = isFirebaseConfigured
+  ? getApps().length > 0
+    ? getApp()
+    : initializeApp(firebaseConfig)
+  : null;
+
+const auth: Auth | null = app ? getAuth(app) : null;
 
 let analyticsPromise: Promise<Analytics | null> | null = null;
 
 function getAnalyticsSafe(): Promise<Analytics | null> {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+  if (!app || Platform.OS !== 'web' || typeof window === 'undefined') {
     return Promise.resolve(null);
   }
   if (!analyticsPromise) {
@@ -59,8 +58,7 @@ function getAnalyticsSafe(): Promise<Analytics | null> {
   return analyticsPromise;
 }
 
-// Kick off Analytics initialization safely on web clients
-if (Platform.OS === 'web' && typeof window !== 'undefined') {
+if (app && Platform.OS === 'web' && typeof window !== 'undefined') {
   getAnalyticsSafe().catch(() => {});
 }
 
@@ -89,9 +87,22 @@ export function mapFirebaseUser(user: User | null): AuthUserProfile | null {
   };
 }
 
+function requireAuth(): Auth {
+  if (!auth) {
+    throw new Error(
+      'Firebase is not configured. Add EXPO_PUBLIC_FIREBASE_* values to your .env file.'
+    );
+  }
+  return auth;
+}
+
 export function subscribeToAuthChanges(
   callback: (user: AuthUserProfile | null) => void
 ): () => void {
+  if (!auth) {
+    callback(null);
+    return () => {};
+  }
   return onAuthStateChanged(auth, (user) => {
     callback(mapFirebaseUser(user));
   });
@@ -101,7 +112,7 @@ export async function signInWithEmail(
   email: string,
   password: string
 ): Promise<AuthUserProfile> {
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  const cred = await signInWithEmailAndPassword(requireAuth(), email.trim(), password);
   const profile = mapFirebaseUser(cred.user);
   if (!profile) throw new Error('Unable to load user profile.');
   trackEvent('login', { method: 'email' });
@@ -113,7 +124,7 @@ export async function signUpWithEmail(
   email: string,
   password: string
 ): Promise<AuthUserProfile> {
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const cred = await createUserWithEmailAndPassword(requireAuth(), email.trim(), password);
   const trimmedName = name.trim();
   if (trimmedName) {
     await updateProfile(cred.user, { displayName: trimmedName });
@@ -133,7 +144,7 @@ export async function signInWithGoogle(): Promise<AuthUserProfile> {
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(auth, provider);
+  const cred = await signInWithPopup(requireAuth(), provider);
   const profile = mapFirebaseUser(cred.user);
   if (!profile) throw new Error('Unable to complete Google sign-in.');
   trackEvent('login', { method: 'google' });
@@ -141,11 +152,12 @@ export async function signInWithGoogle(): Promise<AuthUserProfile> {
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email.trim());
+  await sendPasswordResetEmail(requireAuth(), email.trim());
   trackEvent('password_reset_request');
 }
 
 export async function signOutUser(): Promise<void> {
+  if (!auth) return;
   await signOut(auth);
   trackEvent('logout');
 }

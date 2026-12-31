@@ -134,7 +134,7 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  restaurants: RESTAURANTS,
+  restaurants: [],
   backendStatus: 'idle',
   lastSyncError: null,
 
@@ -155,7 +155,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   conciergeNote: '',
   isPlacingOrder: false,
 
-  orders: INITIAL_ORDERS,
+  orders: [],
 
   authUser: null,
   authReady: false,
