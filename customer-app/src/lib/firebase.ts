@@ -39,7 +39,9 @@ export interface AuthUserProfile {
   uid: string;
   email: string;
   displayName: string;
+  phone?: string;
   photoURL?: string;
+  authProvider?: 'firebase' | 'msg91';
 }
 
 const app: FirebaseApp | null = isFirebaseConfigured

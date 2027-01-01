@@ -63,7 +63,26 @@ export default function RootLayout() {
 
   useEffect(() => {
     const unsubscribe = subscribeToAuthChanges((user) => {
-      setAuthUser(user);
+      if (user) {
+        setAuthUser({ ...user, authProvider: 'firebase' });
+        return;
+      }
+      // Restore MSG91 mobile OTP session on web if present
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const saved = window.localStorage.getItem('cravebite_otp_user');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed?.uid && parsed?.phone) {
+              setAuthUser(parsed);
+              return;
+            }
+          }
+        } catch {
+          // ignore invalid stored session
+        }
+      }
+      setAuthUser(null);
     });
     return unsubscribe;
   }, [setAuthUser]);

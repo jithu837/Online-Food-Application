@@ -18,21 +18,25 @@ import {
   EyeOff,
   Lock,
   Mail,
+  Phone,
+  ShieldCheck,
   Sparkles,
   User,
 } from 'lucide-react-native';
+import { resendMobileOtp, sendMobileOtp, verifyMobileOtp } from '@/lib/api';
 import {
   friendlyAuthError,
   sendPasswordReset,
   signInWithEmail,
   signInWithGoogle,
   signUpWithEmail,
+  trackEvent,
 } from '@/lib/firebase';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
-type AuthMode = 'login' | 'signup' | 'reset';
+type AuthMode = 'otp' | 'login' | 'signup' | 'reset';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -44,12 +48,25 @@ export default function LoginScreen() {
   const showToast = useAppStore((s) => s.showToast);
 
   const [mode, setMode] = useState<AuthMode>(
-    params.mode === 'signup' ? 'signup' : 'login'
+    params.mode === 'signup'
+      ? 'signup'
+      : params.mode === 'login'
+        ? 'login'
+        : 'otp'
   );
+
+  // Email / password state
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  // MSG91 Mobile OTP state
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
   const [submitting, setSubmitting] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
   const [error, setError] = useState('');
@@ -61,7 +78,96 @@ export default function LoginScreen() {
     }
   }, [authUser, router]);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  const handleSendOtp = async () => {
+    setError('');
+    setInfo('');
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await sendMobileOtp(digits);
+      haptics.success();
+      setOtpSent(true);
+      setResendCooldown(30);
+      setInfo(`6-digit OTP sent to +${res.mobile}.`);
+      trackEvent('otp_sent', { method: 'msg91' });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send OTP right now.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0) return;
+    setError('');
+    setInfo('');
+    const digits = phone.replace(/\D/g, '');
+    setSubmitting(true);
+    try {
+      await resendMobileOtp(digits);
+      haptics.success();
+      setResendCooldown(30);
+      setInfo('A new OTP has been sent to your mobile number.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not resend OTP.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    setError('');
+    setInfo('');
+    const cleanOtp = otp.replace(/\D/g, '');
+    if (cleanOtp.length < 4 || cleanOtp.length > 8) {
+      setError('Please enter the 6-digit OTP sent to your phone.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await verifyMobileOtp(phone.replace(/\D/g, ''), cleanOtp, name.trim());
+      haptics.success();
+      const profile = {
+        uid: res.user.uid,
+        email: res.user.email || '',
+        displayName: res.user.name,
+        phone: res.user.phone,
+        authProvider: 'msg91' as const,
+      };
+      setAuthUser(profile);
+      trackEvent('login', { method: 'mobile_otp' });
+      showToast({
+        title: `Welcome, ${profile.displayName}`,
+        subtitle: `Verified ${profile.phone}`,
+        tone: 'sage',
+      });
+      router.replace('/(tabs)');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid or expired OTP.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async () => {
+    if (mode === 'otp') {
+      if (otpSent) await handleVerifyOtp();
+      else await handleSendOtp();
+      return;
+    }
+
     setError('');
     setInfo('');
 
@@ -101,7 +207,7 @@ export default function LoginScreen() {
           ? await signUpWithEmail(name, trimmedEmail, password)
           : await signInWithEmail(trimmedEmail, password);
       haptics.success();
-      setAuthUser(user);
+      setAuthUser({ ...user, authProvider: 'firebase' });
       showToast({
         title:
           mode === 'signup'
@@ -125,7 +231,7 @@ export default function LoginScreen() {
     try {
       const user = await signInWithGoogle();
       haptics.success();
-      setAuthUser(user);
+      setAuthUser({ ...user, authProvider: 'firebase' });
       showToast({
         title: `Welcome, ${user.displayName}`,
         subtitle: 'Signed in with Google',
@@ -146,18 +252,37 @@ export default function LoginScreen() {
   };
 
   const heading =
-    mode === 'signup'
-      ? 'Create your account'
-      : mode === 'reset'
-        ? 'Reset password'
-        : 'Welcome back';
+    mode === 'otp'
+      ? otpSent
+        ? 'Verify your number'
+        : 'Sign in with mobile'
+      : mode === 'signup'
+        ? 'Create your account'
+        : mode === 'reset'
+          ? 'Reset password'
+          : 'Welcome back';
 
   const subtitle =
-    mode === 'signup'
-      ? 'Join CraveBite Privé for faster checkout & synced orders.'
-      : mode === 'reset'
-        ? 'Enter your email and we’ll send a reset link.'
-        : 'Sign in to explore curated kitchens & live order tracking.';
+    mode === 'otp'
+      ? otpSent
+        ? 'Enter the 6-digit verification code sent via SMS.'
+        : 'We’ll send a one-time passcode to verify your phone.'
+      : mode === 'signup'
+        ? 'Join CraveBite Privé for faster checkout & synced orders.'
+        : mode === 'reset'
+          ? 'Enter your email and we’ll send a reset link.'
+          : 'Sign in to explore curated kitchens & live order tracking.';
+
+  const primaryLabel =
+    mode === 'otp'
+      ? otpSent
+        ? 'Verify & Sign In'
+        : 'Send OTP'
+      : mode === 'signup'
+        ? 'Create Account'
+        : mode === 'reset'
+          ? 'Send Reset Link'
+          : 'Sign In';
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
@@ -276,16 +401,22 @@ export default function LoginScreen() {
                     marginBottom: 18,
                   }}
                 >
-                  {(['login', 'signup'] as const).map((tab) => {
-                    const active = mode === tab;
+                  {(
+                    [
+                      { key: 'otp', label: 'Mobile OTP' },
+                      { key: 'login', label: 'Email' },
+                      { key: 'signup', label: 'Sign Up' },
+                    ] as const
+                  ).map((tab) => {
+                    const active = mode === tab.key;
                     return (
                       <Pressable
-                        key={tab}
+                        key={tab.key}
                         onPress={() => {
                           haptics.selection();
                           setError('');
                           setInfo('');
-                          setMode(tab);
+                          setMode(tab.key);
                         }}
                         className="flex-1 items-center justify-center rounded-full"
                         style={{
@@ -297,11 +428,11 @@ export default function LoginScreen() {
                         <Text
                           style={{
                             fontFamily: active ? fonts.sansSemiBold : fonts.sansMedium,
-                            fontSize: 12.5,
+                            fontSize: 12,
                             color: active ? colors.textPrimary : colors.textSecondary,
                           }}
                         >
-                          {tab === 'login' ? 'Sign In' : 'Create Account'}
+                          {tab.label}
                         </Text>
                       </Pressable>
                     );
@@ -311,164 +442,348 @@ export default function LoginScreen() {
 
               {/* Inputs */}
               <View style={{ gap: 14 }}>
-                {mode === 'signup' ? (
-                  <View>
-                    <Text
-                      style={{
-                        fontFamily: fonts.sansSemiBold,
-                        fontSize: 11.5,
-                        color: colors.textPrimary,
-                        marginBottom: 6,
-                      }}
-                    >
-                      Full Name
-                    </Text>
-                    <View
-                      className="flex-row items-center rounded-2xl"
-                      style={{
-                        backgroundColor: colors.background,
-                        borderWidth: 1,
-                        borderColor: colors.borderStrong,
-                        paddingHorizontal: 14,
-                        height: 48,
-                        gap: 10,
-                      }}
-                    >
-                      <User size={16} color={colors.textTertiary} strokeWidth={1.8} />
-                      <TextInput
-                        value={name}
-                        onChangeText={setName}
-                        placeholder="Your full name"
-                        placeholderTextColor={colors.textTertiary}
-                        autoCapitalize="words"
+                {mode === 'otp' ? (
+                  <>
+                    <View>
+                      <View className="flex-row items-center justify-between" style={{ marginBottom: 6 }}>
+                        <Text
+                          style={{
+                            fontFamily: fonts.sansSemiBold,
+                            fontSize: 11.5,
+                            color: colors.textPrimary,
+                          }}
+                        >
+                          Mobile Number
+                        </Text>
+                        {otpSent ? (
+                          <Pressable
+                            onPress={() => {
+                              setOtpSent(false);
+                              setOtp('');
+                              setInfo('');
+                              setError('');
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontFamily: fonts.sansMedium,
+                                fontSize: 11.5,
+                                color: colors.bronze,
+                              }}
+                            >
+                              Change number
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                      <View
+                        className="flex-row items-center rounded-2xl"
                         style={{
-                          flex: 1,
-                          fontFamily: fonts.sans,
-                          fontSize: 14,
-                          color: colors.textPrimary,
+                          backgroundColor: colors.background,
+                          borderWidth: 1,
+                          borderColor: colors.borderStrong,
+                          paddingHorizontal: 14,
+                          height: 48,
+                          gap: 10,
+                          opacity: otpSent ? 0.65 : 1,
                         }}
-                      />
+                      >
+                        <Phone size={16} color={colors.textTertiary} strokeWidth={1.8} />
+                        <Text
+                          style={{
+                            fontFamily: fonts.sansSemiBold,
+                            fontSize: 13.5,
+                            color: colors.textPrimary,
+                            paddingRight: 8,
+                            borderRightWidth: 1,
+                            borderRightColor: colors.borderStrong,
+                          }}
+                        >
+                          +91
+                        </Text>
+                        <TextInput
+                          value={phone}
+                          onChangeText={(t) => setPhone(t.replace(/[^\d\s]/g, '').slice(0, 12))}
+                          placeholder="98765 43210"
+                          placeholderTextColor={colors.textTertiary}
+                          keyboardType="phone-pad"
+                          editable={!otpSent}
+                          onSubmitEditing={handleSubmit}
+                          style={{
+                            flex: 1,
+                            fontFamily: fonts.sans,
+                            fontSize: 14,
+                            color: colors.textPrimary,
+                            letterSpacing: 0.6,
+                          }}
+                        />
+                      </View>
                     </View>
-                  </View>
-                ) : null}
 
-                <View>
-                  <Text
-                    style={{
-                      fontFamily: fonts.sansSemiBold,
-                      fontSize: 11.5,
-                      color: colors.textPrimary,
-                      marginBottom: 6,
-                    }}
-                  >
-                    Email Address
-                  </Text>
-                  <View
-                    className="flex-row items-center rounded-2xl"
-                    style={{
-                      backgroundColor: colors.background,
-                      borderWidth: 1,
-                      borderColor: colors.borderStrong,
-                      paddingHorizontal: 14,
-                      height: 48,
-                      gap: 10,
-                    }}
-                  >
-                    <Mail size={16} color={colors.textTertiary} strokeWidth={1.8} />
-                    <TextInput
-                      value={email}
-                      onChangeText={setEmail}
-                      placeholder="you@example.com"
-                      placeholderTextColor={colors.textTertiary}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      style={{
-                        flex: 1,
-                        fontFamily: fonts.sans,
-                        fontSize: 14,
-                        color: colors.textPrimary,
-                      }}
-                    />
-                  </View>
-                </View>
+                    {otpSent ? (
+                      <>
+                        <View>
+                          <View className="flex-row items-center justify-between" style={{ marginBottom: 6 }}>
+                            <Text
+                              style={{
+                                fontFamily: fonts.sansSemiBold,
+                                fontSize: 11.5,
+                                color: colors.textPrimary,
+                              }}
+                            >
+                              6-Digit OTP
+                            </Text>
+                            <Pressable
+                              onPress={handleResendOtp}
+                              disabled={resendCooldown > 0 || submitting}
+                            >
+                              <Text
+                                style={{
+                                  fontFamily: fonts.sansMedium,
+                                  fontSize: 11.5,
+                                  color: resendCooldown > 0 ? colors.textTertiary : colors.bronze,
+                                }}
+                              >
+                                {resendCooldown > 0
+                                  ? `Resend in ${resendCooldown}s`
+                                  : 'Resend OTP'}
+                              </Text>
+                            </Pressable>
+                          </View>
+                          <View
+                            className="flex-row items-center rounded-2xl"
+                            style={{
+                              backgroundColor: colors.background,
+                              borderWidth: 1,
+                              borderColor: colors.borderBronze,
+                              paddingHorizontal: 14,
+                              height: 48,
+                              gap: 10,
+                            }}
+                          >
+                            <ShieldCheck size={16} color={colors.bronze} strokeWidth={1.9} />
+                            <TextInput
+                              value={otp}
+                              onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 6))}
+                              placeholder="• • • • • •"
+                              placeholderTextColor={colors.textTertiary}
+                              keyboardType="number-pad"
+                              autoFocus
+                              onSubmitEditing={handleSubmit}
+                              style={{
+                                flex: 1,
+                                fontFamily: fonts.sansBold,
+                                fontSize: 18,
+                                letterSpacing: 6,
+                                color: colors.textPrimary,
+                              }}
+                            />
+                          </View>
+                        </View>
 
-                {mode !== 'reset' ? (
-                  <View>
-                    <View
-                      className="flex-row items-center justify-between"
-                      style={{ marginBottom: 6 }}
-                    >
+                        <View>
+                          <Text
+                            style={{
+                              fontFamily: fonts.sansSemiBold,
+                              fontSize: 11.5,
+                              color: colors.textPrimary,
+                              marginBottom: 6,
+                            }}
+                          >
+                            Your Name (optional for new accounts)
+                          </Text>
+                          <View
+                            className="flex-row items-center rounded-2xl"
+                            style={{
+                              backgroundColor: colors.background,
+                              borderWidth: 1,
+                              borderColor: colors.borderStrong,
+                              paddingHorizontal: 14,
+                              height: 48,
+                              gap: 10,
+                            }}
+                          >
+                            <User size={16} color={colors.textTertiary} strokeWidth={1.8} />
+                            <TextInput
+                              value={name}
+                              onChangeText={setName}
+                              placeholder="Your full name"
+                              placeholderTextColor={colors.textTertiary}
+                              autoCapitalize="words"
+                              style={{
+                                flex: 1,
+                                fontFamily: fonts.sans,
+                                fontSize: 14,
+                                color: colors.textPrimary,
+                              }}
+                            />
+                          </View>
+                        </View>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    {mode === 'signup' ? (
+                      <View>
+                        <Text
+                          style={{
+                            fontFamily: fonts.sansSemiBold,
+                            fontSize: 11.5,
+                            color: colors.textPrimary,
+                            marginBottom: 6,
+                          }}
+                        >
+                          Full Name
+                        </Text>
+                        <View
+                          className="flex-row items-center rounded-2xl"
+                          style={{
+                            backgroundColor: colors.background,
+                            borderWidth: 1,
+                            borderColor: colors.borderStrong,
+                            paddingHorizontal: 14,
+                            height: 48,
+                            gap: 10,
+                          }}
+                        >
+                          <User size={16} color={colors.textTertiary} strokeWidth={1.8} />
+                          <TextInput
+                            value={name}
+                            onChangeText={setName}
+                            placeholder="Your full name"
+                            placeholderTextColor={colors.textTertiary}
+                            autoCapitalize="words"
+                            style={{
+                              flex: 1,
+                              fontFamily: fonts.sans,
+                              fontSize: 14,
+                              color: colors.textPrimary,
+                            }}
+                          />
+                        </View>
+                      </View>
+                    ) : null}
+
+                    <View>
                       <Text
                         style={{
                           fontFamily: fonts.sansSemiBold,
                           fontSize: 11.5,
                           color: colors.textPrimary,
+                          marginBottom: 6,
                         }}
                       >
-                        Password
+                        Email Address
                       </Text>
-                      {mode === 'login' ? (
-                        <Pressable
-                          onPress={() => {
-                            haptics.selection();
-                            setError('');
-                            setInfo('');
-                            setMode('reset');
+                      <View
+                        className="flex-row items-center rounded-2xl"
+                        style={{
+                          backgroundColor: colors.background,
+                          borderWidth: 1,
+                          borderColor: colors.borderStrong,
+                          paddingHorizontal: 14,
+                          height: 48,
+                          gap: 10,
+                        }}
+                      >
+                        <Mail size={16} color={colors.textTertiary} strokeWidth={1.8} />
+                        <TextInput
+                          value={email}
+                          onChangeText={setEmail}
+                          placeholder="you@example.com"
+                          placeholderTextColor={colors.textTertiary}
+                          keyboardType="email-address"
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          style={{
+                            flex: 1,
+                            fontFamily: fonts.sans,
+                            fontSize: 14,
+                            color: colors.textPrimary,
                           }}
+                        />
+                      </View>
+                    </View>
+
+                    {mode !== 'reset' ? (
+                      <View>
+                        <View
+                          className="flex-row items-center justify-between"
+                          style={{ marginBottom: 6 }}
                         >
                           <Text
                             style={{
-                              fontFamily: fonts.sansMedium,
+                              fontFamily: fonts.sansSemiBold,
                               fontSize: 11.5,
-                              color: colors.bronze,
+                              color: colors.textPrimary,
                             }}
                           >
-                            Forgot password?
+                            Password
                           </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    <View
-                      className="flex-row items-center rounded-2xl"
-                      style={{
-                        backgroundColor: colors.background,
-                        borderWidth: 1,
-                        borderColor: colors.borderStrong,
-                        paddingHorizontal: 14,
-                        height: 48,
-                        gap: 10,
-                      }}
-                    >
-                      <Lock size={16} color={colors.textTertiary} strokeWidth={1.8} />
-                      <TextInput
-                        value={password}
-                        onChangeText={setPassword}
-                        placeholder={
-                          mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'
-                        }
-                        placeholderTextColor={colors.textTertiary}
-                        secureTextEntry={!showPassword}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        onSubmitEditing={handleSubmit}
-                        style={{
-                          flex: 1,
-                          fontFamily: fonts.sans,
-                          fontSize: 14,
-                          color: colors.textPrimary,
-                        }}
-                      />
-                      <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
-                        {showPassword ? (
-                          <EyeOff size={16} color={colors.textTertiary} strokeWidth={1.8} />
-                        ) : (
-                          <Eye size={16} color={colors.textTertiary} strokeWidth={1.8} />
-                        )}
-                      </Pressable>
-                    </View>
-                  </View>
-                ) : null}
+                          {mode === 'login' ? (
+                            <Pressable
+                              onPress={() => {
+                                haptics.selection();
+                                setError('');
+                                setInfo('');
+                                setMode('reset');
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontFamily: fonts.sansMedium,
+                                  fontSize: 11.5,
+                                  color: colors.bronze,
+                                }}
+                              >
+                                Forgot password?
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                        <View
+                          className="flex-row items-center rounded-2xl"
+                          style={{
+                            backgroundColor: colors.background,
+                            borderWidth: 1,
+                            borderColor: colors.borderStrong,
+                            paddingHorizontal: 14,
+                            height: 48,
+                            gap: 10,
+                          }}
+                        >
+                          <Lock size={16} color={colors.textTertiary} strokeWidth={1.8} />
+                          <TextInput
+                            value={password}
+                            onChangeText={setPassword}
+                            placeholder={
+                              mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'
+                            }
+                            placeholderTextColor={colors.textTertiary}
+                            secureTextEntry={!showPassword}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            onSubmitEditing={handleSubmit}
+                            style={{
+                              flex: 1,
+                              fontFamily: fonts.sans,
+                              fontSize: 14,
+                              color: colors.textPrimary,
+                            }}
+                          />
+                          <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                            {showPassword ? (
+                              <EyeOff size={16} color={colors.textTertiary} strokeWidth={1.8} />
+                            ) : (
+                              <Eye size={16} color={colors.textTertiary} strokeWidth={1.8} />
+                            )}
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : null}
+                  </>
+                )}
               </View>
 
               {/* Feedback Banners */}
@@ -546,11 +861,7 @@ export default function LoginScreen() {
                       letterSpacing: 0.3,
                     }}
                   >
-                    {mode === 'signup'
-                      ? 'Create Account'
-                      : mode === 'reset'
-                        ? 'Send Reset Link'
-                        : 'Sign In'}
+                    {primaryLabel}
                   </Text>
                 )}
               </Pressable>

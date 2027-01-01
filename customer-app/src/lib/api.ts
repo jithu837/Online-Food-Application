@@ -336,6 +336,46 @@ export async function createBackendOrder(payload: {
   });
 }
 
+// ==================== MSG91 Mobile OTP (via secure backend proxy) ====================
+
+export interface OtpVerifyResponse {
+  ok: boolean;
+  token?: string;
+  user: {
+    id: string;
+    uid: string;
+    name: string;
+    email: string;
+    phone: string;
+    role: string;
+  };
+}
+
+export async function sendMobileOtp(phone: string): Promise<{ ok: boolean; mobile: string; message: string }> {
+  return request('/auth/otp/send', {
+    method: 'POST',
+    body: JSON.stringify({ phone }),
+  });
+}
+
+export async function resendMobileOtp(phone: string): Promise<{ ok: boolean; message: string }> {
+  return request('/auth/otp/resend', {
+    method: 'POST',
+    body: JSON.stringify({ phone }),
+  });
+}
+
+export async function verifyMobileOtp(
+  phone: string,
+  otp: string,
+  name?: string
+): Promise<OtpVerifyResponse> {
+  return request<OtpVerifyResponse>('/auth/otp/verify', {
+    method: 'POST',
+    body: JSON.stringify({ phone, otp, name }),
+  });
+}
+
 export async function uploadImageViaBackend(
   fileUri: string,
   fileName = 'upload.jpg',

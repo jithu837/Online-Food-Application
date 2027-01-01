@@ -666,11 +666,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setAuthUser: (authUser) =>
-    set((state) => ({
-      authUser,
-      authReady: true,
-      guestMode: authUser ? false : state.guestMode,
-    })),
+    set((state) => {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          if (authUser?.authProvider === 'msg91') {
+            window.localStorage.setItem('cravebite_otp_user', JSON.stringify(authUser));
+          } else if (authUser === null) {
+            window.localStorage.removeItem('cravebite_otp_user');
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+      return {
+        authUser,
+        authReady: true,
+        guestMode: authUser ? false : state.guestMode,
+      };
+    }),
   continueAsGuest: () => set({ guestMode: true }),
   openAuthSheet: (mode = 'login') =>
     set({ authSheetOpen: true, authSheetMode: mode }),

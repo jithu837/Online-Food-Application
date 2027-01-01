@@ -32,9 +32,15 @@ function validateEnv() {
       process.env.CLOUDINARY_API_KEY &&
       process.env.CLOUDINARY_API_SECRET
   );
+  const hasMsg91 = Boolean((process.env.MSG91_AUTH_KEY || '').trim());
+  const hasMsg91Template = Boolean((process.env.MSG91_TEMPLATE_ID || '').trim());
 
   if (process.env.REQUIRE_ADMIN_AUTH === 'true' && !jwtSecret) {
     errors.push('JWT_SECRET is required when REQUIRE_ADMIN_AUTH=true.');
+  }
+
+  if (hasMsg91 && !hasMsg91Template) {
+    warnings.push('MSG91_TEMPLATE_ID is not set. Add your approved MSG91 OTP template ID for SMS delivery.');
   }
 
   if (errors.length > 0) {
@@ -48,7 +54,7 @@ function validateEnv() {
   }
 
   console.log(
-    `[ENV] OK | port=${port} | mongo=configured | jwt=${jwtSecret ? 'configured' : 'missing'} | cloudinary=${hasCloudinarySigned ? 'signed' : 'unsigned-preset'} | adminAuth=${process.env.REQUIRE_ADMIN_AUTH === 'true' ? 'enforced' : 'compatibility'}`
+    `[ENV] OK | port=${port} | mongo=configured | jwt=${jwtSecret ? 'configured' : 'missing'} | msg91=${hasMsg91 ? 'configured' : 'missing'} | msg91Template=${hasMsg91Template ? 'configured' : 'missing'} | cloudinary=${hasCloudinarySigned ? 'signed' : 'unsigned-preset'} | adminAuth=${process.env.REQUIRE_ADMIN_AUTH === 'true' ? 'enforced' : 'compatibility'}`
   );
 }
 

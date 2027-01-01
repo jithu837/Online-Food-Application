@@ -32,6 +32,7 @@ export default function ProfileScreen() {
   const openAddressSheet = useAppStore((s) => s.openAddressSheet);
   const openAuthSheet = useAppStore((s) => s.openAuthSheet);
   const authUser = useAppStore((s) => s.authUser);
+  const setAuthUser = useAppStore((s) => s.setAuthUser);
   const showToast = useAppStore((s) => s.showToast);
   const favoriteRestaurantIds = useAppStore((s) => s.favoriteRestaurantIds);
   const ordersCount = useAppStore((s) => s.orders.length);
@@ -43,6 +44,7 @@ export default function ProfileScreen() {
     haptics.medium();
     try {
       await signOutUser();
+      setAuthUser(null);
       showToast({
         title: 'Signed out',
         subtitle: 'See you next time on CraveBite.',
@@ -208,7 +210,7 @@ export default function ProfileScreen() {
                         marginTop: 1,
                       }}
                     >
-                      {authUser.email}
+                      {authUser.email || authUser.phone}
                     </Text>
                   </View>
                 </View>
