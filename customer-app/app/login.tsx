@@ -7,6 +7,7 @@ import {
   ScrollView,
   Text,
   TextInput,
+  TextStyle,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -14,7 +15,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   ArrowRight,
   Clock,
@@ -43,9 +56,16 @@ import { haptics } from '@/utils/haptics';
 
 type AuthMode = 'otp' | 'login' | 'signup' | 'reset';
 
-// Curated editorial cover hosted on Cloudinary (dyusdlcp8)
 const HERO_FOOD_IMAGE =
   'https://res.cloudinary.com/dyusdlcp8/image/upload/f_auto,q_auto,w_1200,c_limit/v1798464839/foodexpress/menu/gxrs0zrae709ve5u7oqs.jpg';
+
+// Strip browser default black focus outline rectangle on web TextInputs
+const cleanInputStyle: TextStyle =
+  Platform.OS === 'web'
+    ? ({ outlineStyle: 'none', outlineWidth: 0, boxShadow: 'none' } as any)
+    : {};
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -66,13 +86,12 @@ export default function LoginScreen() {
         : 'otp'
   );
 
-  // Email / password state
+  // Form state (clean empty values — zero prefilled/default numbers)
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // MSG91 Mobile OTP state
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -83,6 +102,83 @@ export default function LoginScreen() {
   const [googlePending, setGooglePending] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+
+  // Realistic ambient animations
+  const heroScale = useSharedValue(1);
+  const heroPanX = useSharedValue(0);
+  const glowY = useSharedValue(0);
+  const glowOpacity = useSharedValue(0.32);
+  const livePulse = useSharedValue(1);
+  const ctaScale = useSharedValue(1);
+  const googleScale = useSharedValue(1);
+
+  useEffect(() => {
+    // Slow Ken Burns cinematic pan & zoom on hero photography
+    heroScale.value = withRepeat(
+      withSequence(
+        withTiming(1.1, { duration: 18000, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1.0, { duration: 18000, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+    heroPanX.value = withRepeat(
+      withSequence(
+        withTiming(-14, { duration: 18000, easing: Easing.inOut(Easing.ease) }),
+        withTiming(10, { duration: 18000, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+    // Warm floating bronze candlelight shimmer
+    glowY.value = withRepeat(
+      withSequence(
+        withTiming(-22, { duration: 5200, easing: Easing.inOut(Easing.sin) }),
+        withTiming(18, { duration: 5200, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      false
+    );
+    glowOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.5, { duration: 4600, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0.2, { duration: 4600, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      false
+    );
+    // Gentle live kitchen pulse
+    livePulse.value = withRepeat(
+      withSequence(
+        withTiming(1.38, { duration: 1300, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+  }, [heroScale, heroPanX, glowY, glowOpacity, livePulse]);
+
+  const heroImageStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: heroScale.value }, { translateX: heroPanX.value }],
+  }));
+
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: glowOpacity.value,
+    transform: [{ translateY: glowY.value }],
+  }));
+
+  const liveDotStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: livePulse.value }],
+    opacity: 2 - livePulse.value,
+  }));
+
+  const ctaAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: ctaScale.value }],
+  }));
+
+  const googleAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: googleScale.value }],
+  }));
 
   useEffect(() => {
     if (authUser) {
@@ -268,14 +364,22 @@ export default function LoginScreen() {
 
   const fieldStyle = (key: string, dimmed = false) => ({
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: focusedField === key ? 1.5 : 1,
     borderColor: focusedField === key ? colors.bronze : colors.borderStrong,
-    paddingHorizontal: 15,
-    height: 52,
+    paddingHorizontal: 16,
+    height: 54,
     borderRadius: 16,
     gap: 11,
-    opacity: dimmed ? 0.65 : 1,
-    ...(focusedField === key ? shadows.pill : {}),
+    opacity: dimmed ? 0.6 : 1,
+    ...(focusedField === key
+      ? {
+          shadowColor: colors.bronze,
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.16,
+          shadowRadius: 16,
+          elevation: 3,
+        }
+      : shadows.pill),
   });
 
   const heading =
@@ -312,13 +416,13 @@ export default function LoginScreen() {
           : 'Sign In';
 
   const formContent = (
-    <Animated.View
-      entering={FadeInDown.duration(380)}
-      style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }}
-    >
-      {/* Compact Brand Mark (shown on non-wide mobile layout too) */}
+    <View style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }}>
       {isWide ? (
-        <View className="flex-row items-center" style={{ gap: 7, marginBottom: 14 }}>
+        <Animated.View
+          entering={FadeInDown.delay(60).springify().damping(18)}
+          className="flex-row items-center"
+          style={{ gap: 7, marginBottom: 14 }}
+        >
           <Sparkles size={13} color={colors.bronze} strokeWidth={1.9} />
           <Text
             style={{
@@ -331,42 +435,48 @@ export default function LoginScreen() {
           >
             Member Access
           </Text>
-        </View>
+        </Animated.View>
       ) : null}
 
-      <Text
-        style={{
-          fontFamily: fonts.serifBold,
-          fontSize: isWide ? 42 : 34,
-          lineHeight: isWide ? 46 : 38,
-          color: colors.textPrimary,
-          letterSpacing: -0.4,
-        }}
+      <Animated.View
+        key={`heading-${mode}-${otpSent}`}
+        entering={FadeInDown.delay(90).duration(320)}
       >
-        {heading}
-      </Text>
-      <Text
-        style={{
-          fontFamily: fonts.sans,
-          fontSize: 14,
-          lineHeight: 21,
-          color: colors.textSecondary,
-          marginTop: 8,
-        }}
-      >
-        {subtitle}
-      </Text>
+        <Text
+          style={{
+            fontFamily: fonts.serifBold,
+            fontSize: isWide ? 44 : 34,
+            lineHeight: isWide ? 48 : 38,
+            color: colors.textPrimary,
+            letterSpacing: -0.4,
+          }}
+        >
+          {heading}
+        </Text>
+        <Text
+          style={{
+            fontFamily: fonts.sans,
+            fontSize: 14,
+            lineHeight: 21,
+            color: colors.textSecondary,
+            marginTop: 8,
+          }}
+        >
+          {subtitle}
+        </Text>
+      </Animated.View>
 
-      {/* Refined Editorial Underline Tabs */}
+      {/* Smooth Underline Tabs */}
       {mode !== 'reset' ? (
-        <View
+        <Animated.View
+          entering={FadeInDown.delay(140).duration(320)}
           className="flex-row"
           style={{
-            marginTop: 26,
+            marginTop: 28,
             marginBottom: 24,
             borderBottomWidth: 1,
             borderBottomColor: colors.border,
-            gap: 24,
+            gap: 26,
           }}
         >
           {(
@@ -387,10 +497,8 @@ export default function LoginScreen() {
                   setMode(tab.key);
                 }}
                 style={{
-                  paddingBottom: 11,
-                  borderBottomWidth: 2,
-                  borderBottomColor: active ? colors.espresso : 'transparent',
-                  marginBottom: -1,
+                  paddingBottom: 12,
+                  position: 'relative',
                 }}
               >
                 <Text
@@ -402,16 +510,37 @@ export default function LoginScreen() {
                 >
                   {tab.label}
                 </Text>
+                {active ? (
+                  <Animated.View
+                    layout={LinearTransition.springify().damping(20).stiffness(240)}
+                    entering={FadeIn.duration(180)}
+                    exiting={FadeOut.duration(120)}
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      bottom: -1,
+                      height: 2,
+                      borderRadius: 1,
+                      backgroundColor: colors.espresso,
+                    }}
+                  />
+                ) : null}
               </Pressable>
             );
           })}
-        </View>
+        </Animated.View>
       ) : (
         <View style={{ height: 22 }} />
       )}
 
-      {/* Form Fields */}
-      <View style={{ gap: 16 }}>
+      {/* Animated Form Fields Container */}
+      <Animated.View
+        key={`fields-${mode}-${otpSent}`}
+        entering={FadeInDown.duration(280).springify().damping(20)}
+        layout={LinearTransition.springify().damping(22)}
+        style={{ gap: 16 }}
+      >
         {mode === 'otp' ? (
           <>
             <View>
@@ -419,8 +548,8 @@ export default function LoginScreen() {
                 <Text
                   style={{
                     fontFamily: fonts.sansSemiBold,
-                    fontSize: 11.5,
-                    letterSpacing: 0.4,
+                    fontSize: 11,
+                    letterSpacing: 0.9,
                     color: colors.textSecondary,
                     textTransform: 'uppercase',
                   }}
@@ -430,6 +559,7 @@ export default function LoginScreen() {
                 {otpSent ? (
                   <Pressable
                     onPress={() => {
+                      haptics.light();
                       setOtpSent(false);
                       setOtp('');
                       setInfo('');
@@ -448,14 +578,22 @@ export default function LoginScreen() {
                   </Pressable>
                 ) : null}
               </View>
-              <View className="flex-row items-center" style={fieldStyle('phone', otpSent)}>
-                <Phone size={16} color={focusedField === 'phone' ? colors.bronze : colors.textTertiary} strokeWidth={1.8} />
+              <Animated.View
+                layout={LinearTransition.springify()}
+                className="flex-row items-center"
+                style={fieldStyle('phone', otpSent)}
+              >
+                <Phone
+                  size={16}
+                  color={focusedField === 'phone' ? colors.bronze : colors.textTertiary}
+                  strokeWidth={1.8}
+                />
                 <Text
                   style={{
                     fontFamily: fonts.sansSemiBold,
                     fontSize: 14,
                     color: colors.textPrimary,
-                    paddingRight: 10,
+                    paddingRight: 11,
                     borderRightWidth: 1,
                     borderRightColor: colors.border,
                   }}
@@ -466,32 +604,40 @@ export default function LoginScreen() {
                   value={phone}
                   onFocus={() => setFocusedField('phone')}
                   onBlur={() => setFocusedField(null)}
-                  onChangeText={(t) => setPhone(t.replace(/[^\d\s]/g, '').slice(0, 12))}
-                  placeholder="98765 43210"
+                  onChangeText={(t) => setPhone(t.replace(/[^\d]/g, '').slice(0, 10))}
+                  placeholder="Enter mobile number"
                   placeholderTextColor={colors.textTertiary}
                   keyboardType="phone-pad"
                   editable={!otpSent}
                   onSubmitEditing={handleSubmit}
-                  style={{
-                    flex: 1,
-                    fontFamily: fonts.sansMedium,
-                    fontSize: 15,
-                    color: colors.textPrimary,
-                    letterSpacing: 0.7,
-                  }}
+                  style={[
+                    {
+                      flex: 1,
+                      fontFamily: fonts.sansMedium,
+                      fontSize: 15,
+                      color: colors.textPrimary,
+                      letterSpacing: phone ? 1.1 : 0.1,
+                      backgroundColor: 'transparent',
+                      height: '100%',
+                    },
+                    cleanInputStyle,
+                  ]}
                 />
-              </View>
+              </Animated.View>
             </View>
 
             {otpSent ? (
-              <>
+              <Animated.View
+                entering={FadeInDown.duration(280).springify().damping(18)}
+                style={{ gap: 16 }}
+              >
                 <View>
                   <View className="flex-row items-center justify-between" style={{ marginBottom: 7 }}>
                     <Text
                       style={{
                         fontFamily: fonts.sansSemiBold,
-                        fontSize: 11.5,
-                        letterSpacing: 0.4,
+                        fontSize: 11,
+                        letterSpacing: 0.9,
                         color: colors.textSecondary,
                         textTransform: 'uppercase',
                       }}
@@ -520,18 +666,23 @@ export default function LoginScreen() {
                       onFocus={() => setFocusedField('otp')}
                       onBlur={() => setFocusedField(null)}
                       onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="•  •  •  •  •  •"
+                      placeholder="Enter 6-digit code"
                       placeholderTextColor={colors.textTertiary}
                       keyboardType="number-pad"
                       autoFocus
                       onSubmitEditing={handleSubmit}
-                      style={{
-                        flex: 1,
-                        fontFamily: fonts.sansBold,
-                        fontSize: 19,
-                        letterSpacing: 8,
-                        color: colors.textPrimary,
-                      }}
+                      style={[
+                        {
+                          flex: 1,
+                          fontFamily: fonts.sansBold,
+                          fontSize: otp ? 19 : 14.5,
+                          letterSpacing: otp ? 8 : 0.1,
+                          color: colors.textPrimary,
+                          backgroundColor: 'transparent',
+                          height: '100%',
+                        },
+                        cleanInputStyle,
+                      ]}
                     />
                   </View>
                 </View>
@@ -540,8 +691,8 @@ export default function LoginScreen() {
                   <Text
                     style={{
                       fontFamily: fonts.sansSemiBold,
-                      fontSize: 11.5,
-                      letterSpacing: 0.4,
+                      fontSize: 11,
+                      letterSpacing: 0.9,
                       color: colors.textSecondary,
                       textTransform: 'uppercase',
                       marginBottom: 7,
@@ -559,16 +710,21 @@ export default function LoginScreen() {
                       placeholder="How should we greet you?"
                       placeholderTextColor={colors.textTertiary}
                       autoCapitalize="words"
-                      style={{
-                        flex: 1,
-                        fontFamily: fonts.sans,
-                        fontSize: 14.5,
-                        color: colors.textPrimary,
-                      }}
+                      style={[
+                        {
+                          flex: 1,
+                          fontFamily: fonts.sans,
+                          fontSize: 14.5,
+                          color: colors.textPrimary,
+                          backgroundColor: 'transparent',
+                          height: '100%',
+                        },
+                        cleanInputStyle,
+                      ]}
                     />
                   </View>
                 </View>
-              </>
+              </Animated.View>
             ) : null}
           </>
         ) : (
@@ -578,8 +734,8 @@ export default function LoginScreen() {
                 <Text
                   style={{
                     fontFamily: fonts.sansSemiBold,
-                    fontSize: 11.5,
-                    letterSpacing: 0.4,
+                    fontSize: 11,
+                    letterSpacing: 0.9,
                     color: colors.textSecondary,
                     textTransform: 'uppercase',
                     marginBottom: 7,
@@ -588,21 +744,30 @@ export default function LoginScreen() {
                   Full Name
                 </Text>
                 <View className="flex-row items-center" style={fieldStyle('name')}>
-                  <User size={16} color={focusedField === 'name' ? colors.bronze : colors.textTertiary} strokeWidth={1.8} />
+                  <User
+                    size={16}
+                    color={focusedField === 'name' ? colors.bronze : colors.textTertiary}
+                    strokeWidth={1.8}
+                  />
                   <TextInput
                     value={name}
                     onFocus={() => setFocusedField('name')}
                     onBlur={() => setFocusedField(null)}
                     onChangeText={setName}
-                    placeholder="Your full name"
+                    placeholder="Enter your full name"
                     placeholderTextColor={colors.textTertiary}
                     autoCapitalize="words"
-                    style={{
-                      flex: 1,
-                      fontFamily: fonts.sans,
-                      fontSize: 14.5,
-                      color: colors.textPrimary,
-                    }}
+                    style={[
+                      {
+                        flex: 1,
+                        fontFamily: fonts.sans,
+                        fontSize: 14.5,
+                        color: colors.textPrimary,
+                        backgroundColor: 'transparent',
+                        height: '100%',
+                      },
+                      cleanInputStyle,
+                    ]}
                   />
                 </View>
               </View>
@@ -612,8 +777,8 @@ export default function LoginScreen() {
               <Text
                 style={{
                   fontFamily: fonts.sansSemiBold,
-                  fontSize: 11.5,
-                  letterSpacing: 0.4,
+                  fontSize: 11,
+                  letterSpacing: 0.9,
                   color: colors.textSecondary,
                   textTransform: 'uppercase',
                   marginBottom: 7,
@@ -622,23 +787,32 @@ export default function LoginScreen() {
                 Email Address
               </Text>
               <View className="flex-row items-center" style={fieldStyle('email')}>
-                <Mail size={16} color={focusedField === 'email' ? colors.bronze : colors.textTertiary} strokeWidth={1.8} />
+                <Mail
+                  size={16}
+                  color={focusedField === 'email' ? colors.bronze : colors.textTertiary}
+                  strokeWidth={1.8}
+                />
                 <TextInput
                   value={email}
                   onFocus={() => setFocusedField('email')}
                   onBlur={() => setFocusedField(null)}
                   onChangeText={setEmail}
-                  placeholder="you@example.com"
+                  placeholder="Enter your email"
                   placeholderTextColor={colors.textTertiary}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
-                  style={{
-                    flex: 1,
-                    fontFamily: fonts.sans,
-                    fontSize: 14.5,
-                    color: colors.textPrimary,
-                  }}
+                  style={[
+                    {
+                      flex: 1,
+                      fontFamily: fonts.sans,
+                      fontSize: 14.5,
+                      color: colors.textPrimary,
+                      backgroundColor: 'transparent',
+                      height: '100%',
+                    },
+                    cleanInputStyle,
+                  ]}
                 />
               </View>
             </View>
@@ -649,8 +823,8 @@ export default function LoginScreen() {
                   <Text
                     style={{
                       fontFamily: fonts.sansSemiBold,
-                      fontSize: 11.5,
-                      letterSpacing: 0.4,
+                      fontSize: 11,
+                      letterSpacing: 0.9,
                       color: colors.textSecondary,
                       textTransform: 'uppercase',
                     }}
@@ -679,24 +853,33 @@ export default function LoginScreen() {
                   ) : null}
                 </View>
                 <View className="flex-row items-center" style={fieldStyle('password')}>
-                  <Lock size={16} color={focusedField === 'password' ? colors.bronze : colors.textTertiary} strokeWidth={1.8} />
+                  <Lock
+                    size={16}
+                    color={focusedField === 'password' ? colors.bronze : colors.textTertiary}
+                    strokeWidth={1.8}
+                  />
                   <TextInput
                     value={password}
                     onFocus={() => setFocusedField('password')}
                     onBlur={() => setFocusedField(null)}
                     onChangeText={setPassword}
-                    placeholder={mode === 'signup' ? 'At least 6 characters' : 'Enter your password'}
+                    placeholder={mode === 'signup' ? 'At least 6 characters' : 'Enter password'}
                     placeholderTextColor={colors.textTertiary}
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     autoCorrect={false}
                     onSubmitEditing={handleSubmit}
-                    style={{
-                      flex: 1,
-                      fontFamily: fonts.sans,
-                      fontSize: 14.5,
-                      color: colors.textPrimary,
-                    }}
+                    style={[
+                      {
+                        flex: 1,
+                        fontFamily: fonts.sans,
+                        fontSize: 14.5,
+                        color: colors.textPrimary,
+                        backgroundColor: 'transparent',
+                        height: '100%',
+                      },
+                      cleanInputStyle,
+                    ]}
                   />
                   <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
                     {showPassword ? (
@@ -710,12 +893,13 @@ export default function LoginScreen() {
             ) : null}
           </>
         )}
-      </View>
+      </Animated.View>
 
       {/* Inline Feedback Banners */}
       {error ? (
         <Animated.View
-          entering={FadeIn.duration(200)}
+          entering={FadeInDown.duration(220).springify().damping(20)}
+          exiting={FadeOut.duration(140)}
           className="rounded-2xl"
           style={{
             marginTop: 14,
@@ -734,7 +918,8 @@ export default function LoginScreen() {
 
       {info ? (
         <Animated.View
-          entering={FadeIn.duration(200)}
+          entering={FadeInDown.duration(220).springify().damping(20)}
+          exiting={FadeOut.duration(140)}
           className="rounded-2xl"
           style={{
             marginTop: 14,
@@ -751,44 +936,53 @@ export default function LoginScreen() {
         </Animated.View>
       ) : null}
 
-      {/* Primary Espresso CTA */}
-      <Pressable
-        onPress={handleSubmit}
-        disabled={submitting || googlePending}
-        className="flex-row items-center justify-center rounded-full active:opacity-90"
-        style={[
-          shadows.floating,
-          {
-            marginTop: 22,
-            height: 54,
-            backgroundColor: colors.espresso,
-            gap: 8,
-            opacity: submitting || googlePending ? 0.65 : 1,
-          },
-        ]}
-      >
-        {submitting ? (
-          <ActivityIndicator color={colors.surface} />
-        ) : (
-          <>
-            <Text
-              style={{
-                fontFamily: fonts.sansSemiBold,
-                fontSize: 14.5,
-                color: colors.surface,
-                letterSpacing: 0.3,
-              }}
-            >
-              {primaryLabel}
-            </Text>
-            <ArrowRight size={16} color={colors.bronzeMuted} strokeWidth={2.2} />
-          </>
-        )}
-      </Pressable>
+      {/* Spring-Animated Primary Espresso CTA */}
+      <Animated.View entering={FadeInDown.delay(200).duration(340)}>
+        <AnimatedPressable
+          onPress={handleSubmit}
+          onPressIn={() => {
+            ctaScale.value = withSpring(0.97, { damping: 14, stiffness: 320 });
+          }}
+          onPressOut={() => {
+            ctaScale.value = withSpring(1, { damping: 12, stiffness: 260 });
+          }}
+          disabled={submitting || googlePending}
+          className="flex-row items-center justify-center rounded-full"
+          style={[
+            shadows.floating,
+            ctaAnimStyle,
+            {
+              marginTop: 22,
+              height: 54,
+              backgroundColor: colors.espresso,
+              gap: 8,
+              opacity: submitting || googlePending ? 0.65 : 1,
+            },
+          ]}
+        >
+          {submitting ? (
+            <ActivityIndicator color={colors.surface} />
+          ) : (
+            <>
+              <Text
+                style={{
+                  fontFamily: fonts.sansSemiBold,
+                  fontSize: 14.5,
+                  color: colors.surface,
+                  letterSpacing: 0.3,
+                }}
+              >
+                {primaryLabel}
+              </Text>
+              <ArrowRight size={16} color={colors.bronzeMuted} strokeWidth={2.2} />
+            </>
+          )}
+        </AnimatedPressable>
+      </Animated.View>
 
-      {/* Google Sign-In on Web */}
+      {/* Spring-Animated Google Sign-In on Web */}
       {mode !== 'reset' && Platform.OS === 'web' ? (
-        <>
+        <Animated.View entering={FadeInDown.delay(250).duration(340)}>
           <View className="flex-row items-center" style={{ marginVertical: 18, gap: 12 }}>
             <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
             <Text style={{ fontFamily: fonts.sans, fontSize: 11.5, color: colors.textTertiary }}>
@@ -797,12 +991,19 @@ export default function LoginScreen() {
             <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
           </View>
 
-          <Pressable
+          <AnimatedPressable
             onPress={handleGoogle}
+            onPressIn={() => {
+              googleScale.value = withSpring(0.975, { damping: 14, stiffness: 320 });
+            }}
+            onPressOut={() => {
+              googleScale.value = withSpring(1, { damping: 12, stiffness: 260 });
+            }}
             disabled={submitting || googlePending}
-            className="flex-row items-center justify-center rounded-full active:opacity-85"
+            className="flex-row items-center justify-center rounded-full"
             style={[
               shadows.pill,
+              googleAnimStyle,
               {
                 height: 50,
                 backgroundColor: colors.surface,
@@ -849,8 +1050,8 @@ export default function LoginScreen() {
                 </Text>
               </>
             )}
-          </Pressable>
-        </>
+          </AnimatedPressable>
+        </Animated.View>
       ) : null}
 
       {mode === 'reset' ? (
@@ -868,11 +1069,12 @@ export default function LoginScreen() {
         </Pressable>
       ) : null}
 
-      {/* Guest Escape Link */}
-      <View
+      {/* Guest Link */}
+      <Animated.View
+        entering={FadeInDown.delay(300).duration(340)}
         className="flex-row items-center justify-center"
         style={{
-          marginTop: 26,
+          marginTop: 28,
           paddingTop: 20,
           borderTopWidth: 1,
           borderTopColor: colors.border,
@@ -887,15 +1089,15 @@ export default function LoginScreen() {
             Continue as Guest →
           </Text>
         </Pressable>
-      </View>
-    </Animated.View>
+      </Animated.View>
+    </View>
   );
 
   // ==================== Wide Desktop Split-Panel Layout ====================
   if (isWide) {
     return (
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.background }}>
-        {/* Left Atmospheric Editorial Panel */}
+        {/* Left Cinematic Hero Panel */}
         <View
           style={{
             flex: 1.05,
@@ -906,25 +1108,55 @@ export default function LoginScreen() {
             padding: 48,
           }}
         >
-          <Image
-            source={{ uri: HERO_FOOD_IMAGE }}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.42 } as any}
-            contentFit="cover"
-          />
+          {/* Slow Ken Burns Pan & Zoom Photography */}
+          <Animated.View
+            style={[
+              { position: 'absolute', top: -20, left: -24, right: -24, bottom: -20 },
+              heroImageStyle,
+            ]}
+          >
+            <Image
+              source={{ uri: HERO_FOOD_IMAGE }}
+              style={{ width: '100%', height: '100%', opacity: 0.48 }}
+              contentFit="cover"
+            />
+          </Animated.View>
+
           <LinearGradient
-            colors={['rgba(28,25,23,0.72)', 'rgba(28,25,23,0.38)', 'rgba(28,25,23,0.92)']}
-            style={{ position: 'absolute', inset: 0 } as any}
+            colors={['rgba(28,25,23,0.72)', 'rgba(28,25,23,0.34)', 'rgba(28,25,23,0.92)']}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+          />
+
+          {/* Floating Warm Candlelight Bronze Orb */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              {
+                position: 'absolute',
+                width: 320,
+                height: 320,
+                borderRadius: 160,
+                right: -60,
+                top: '24%',
+                backgroundColor: 'rgba(180,132,92,0.28)',
+              },
+              glowStyle,
+            ]}
           />
 
           {/* Top Wordmark */}
-          <View className="flex-row items-center" style={{ gap: 12, zIndex: 2 }}>
+          <Animated.View
+            entering={FadeInDown.delay(40).springify().damping(18)}
+            className="flex-row items-center"
+            style={{ gap: 12, zIndex: 2 }}
+          >
             <View
               className="items-center justify-center"
               style={{
                 width: 42,
                 height: 42,
                 borderRadius: 13,
-                backgroundColor: 'rgba(180,132,92,0.18)',
+                backgroundColor: 'rgba(180,132,92,0.2)',
                 borderWidth: 1,
                 borderColor: 'rgba(180,132,92,0.58)',
               }}
@@ -956,15 +1188,51 @@ export default function LoginScreen() {
                 Privé Concierge
               </Text>
             </View>
-          </View>
+          </Animated.View>
 
           {/* Bottom Editorial Statement */}
-          <View style={{ zIndex: 2, maxWidth: 460 }}>
+          <Animated.View
+            entering={FadeInDown.delay(140).duration(500)}
+            style={{ zIndex: 2, maxWidth: 460 }}
+          >
+            <View
+              className="flex-row items-center rounded-full"
+              style={{
+                alignSelf: 'flex-start',
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+                backgroundColor: 'rgba(63,98,77,0.35)',
+                borderWidth: 1,
+                borderColor: 'rgba(106,181,134,0.35)',
+                marginBottom: 16,
+                gap: 7,
+              }}
+            >
+              <View style={{ width: 7, height: 7, borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
+                <Animated.View
+                  style={[
+                    {
+                      position: 'absolute',
+                      width: 7,
+                      height: 7,
+                      borderRadius: 4,
+                      backgroundColor: '#6AB586',
+                    },
+                    liveDotStyle,
+                  ]}
+                />
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#6AB586' }} />
+              </View>
+              <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 10.5, letterSpacing: 0.9, color: '#E8F4EC', textTransform: 'uppercase' }}>
+                Kitchens Live Now
+              </Text>
+            </View>
+
             <Text
               style={{
                 fontFamily: fonts.serifItalic,
-                fontSize: 48,
-                lineHeight: 52,
+                fontSize: 50,
+                lineHeight: 54,
                 color: '#FAF8F5',
               }}
             >
@@ -1007,7 +1275,7 @@ export default function LoginScreen() {
                 </View>
               ))}
             </View>
-          </View>
+          </Animated.View>
         </View>
 
         {/* Right Clean Alabaster Auth Panel */}
@@ -1028,7 +1296,7 @@ export default function LoginScreen() {
     );
   }
 
-  // ==================== Mobile Editorial Hero + Curved Sheet Layout ====================
+  // ==================== Mobile Cinematic Hero + Curved Sheet Layout ====================
   return (
     <View style={{ flex: 1, backgroundColor: colors.espresso }}>
       <ScrollView
@@ -1036,18 +1304,27 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Atmospheric Strip */}
-        <View style={{ height: 220, position: 'relative', overflow: 'hidden', justifyContent: 'space-between' }}>
-          <Image
-            source={{ uri: HERO_FOOD_IMAGE }}
-            style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.45 }}
-            contentFit="cover"
-          />
+        <View style={{ height: 224, position: 'relative', overflow: 'hidden', justifyContent: 'space-between' }}>
+          <Animated.View
+            style={[
+              { position: 'absolute', top: -12, left: -16, right: -16, bottom: -12 },
+              heroImageStyle,
+            ]}
+          >
+            <Image
+              source={{ uri: HERO_FOOD_IMAGE }}
+              style={{ width: '100%', height: '100%', opacity: 0.48 }}
+              contentFit="cover"
+            />
+          </Animated.View>
           <LinearGradient
-            colors={['rgba(28,25,23,0.6)', 'rgba(28,25,23,0.88)']}
+            colors={['rgba(28,25,23,0.58)', 'rgba(28,25,23,0.9)']}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
           />
-          <SafeAreaView edges={['top']} style={{ paddingHorizontal: 22, paddingTop: 14, flex: 1, justifyContent: 'space-between', paddingBottom: 38 }}>
+          <SafeAreaView
+            edges={['top']}
+            style={{ paddingHorizontal: 22, paddingTop: 14, flex: 1, justifyContent: 'space-between', paddingBottom: 38 }}
+          >
             <View className="flex-row items-center" style={{ gap: 10 }}>
               <View
                 className="items-center justify-center"
@@ -1075,7 +1352,6 @@ export default function LoginScreen() {
           </SafeAreaView>
         </View>
 
-        {/* Curved Alabaster Form Surface */}
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={{
