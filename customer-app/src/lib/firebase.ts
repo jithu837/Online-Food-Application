@@ -15,6 +15,12 @@ import {
   updateProfile,
 } from 'firebase/auth';
 
+/**
+ * Firebase client configuration loaded strictly from environment variables.
+ * IMPORTANT: EXPO_PUBLIC_* values are bundled into client JS and are NOT secret.
+ * Protect this project with Google Cloud API key HTTP-referrer restrictions
+ * and Firebase Security Rules (see firestore.rules and storage.rules).
+ */
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || '',
   authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || '',

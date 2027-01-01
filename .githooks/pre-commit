@@ -1,0 +1,4 @@
+#!/bin/sh
+# CraveBite local pre-commit secret guard
+# Enable once with: git config core.hooksPath .githooks
+node scripts/check-secrets.mjs --staged

@@ -1,0 +1,20 @@
+rules_version = '2';
+
+// CraveBite Production Cloud Storage Security Rules (deny-by-default)
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Authenticated users may upload only validated images (<5 MB) into their own folder
+    match /users/{uid}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
+    }
+
+    // Deny everything else by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
