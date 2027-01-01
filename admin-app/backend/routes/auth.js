@@ -110,12 +110,12 @@ router.post('/otp/send', async (req, res) => {
   const { authKey, templateId, otpExpiry } = getMsg91Config();
   if (!authKey) {
     return res.status(503).json({
-      message: 'Mobile OTP service is not configured yet (missing MSG91_AUTH_KEY on server).',
+      message: 'SMS OTP is temporarily unavailable. Please sign in with Email or Google.',
     });
   }
   if (!templateId) {
     return res.status(503).json({
-      message: 'MSG91 OTP template is not configured yet. Please set MSG91_TEMPLATE_ID in Render Environment Variables.',
+      message: 'SMS OTP is temporarily unavailable. Please sign in with Email or Google.',
     });
   }
 
@@ -163,7 +163,7 @@ router.post('/otp/resend', async (req, res) => {
 
   const { authKey } = getMsg91Config();
   if (!authKey) {
-    return res.status(503).json({ message: 'Mobile OTP service is not configured.' });
+    return res.status(503).json({ message: 'SMS OTP is temporarily unavailable. Please try Email or Google.' });
   }
 
   const retryType = req.body?.retryType === 'voice' ? 'voice' : 'text';
@@ -198,7 +198,7 @@ router.post('/otp/verify', async (req, res) => {
 
   const { authKey } = getMsg91Config();
   if (!authKey) {
-    return res.status(503).json({ message: 'Mobile OTP service is not configured.' });
+    return res.status(503).json({ message: 'SMS OTP is temporarily unavailable. Please try Email or Google.' });
   }
 
   const params = new URLSearchParams({ otp, mobile });
