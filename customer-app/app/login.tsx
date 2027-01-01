@@ -106,8 +106,6 @@ export default function LoginScreen() {
   // Realistic ambient animations
   const heroScale = useSharedValue(1);
   const heroPanX = useSharedValue(0);
-  const glowY = useSharedValue(0);
-  const glowOpacity = useSharedValue(0.32);
   const livePulse = useSharedValue(1);
   const ctaScale = useSharedValue(1);
   const googleScale = useSharedValue(1);
@@ -130,23 +128,6 @@ export default function LoginScreen() {
       -1,
       false
     );
-    // Warm floating bronze candlelight shimmer
-    glowY.value = withRepeat(
-      withSequence(
-        withTiming(-22, { duration: 5200, easing: Easing.inOut(Easing.sin) }),
-        withTiming(18, { duration: 5200, easing: Easing.inOut(Easing.sin) })
-      ),
-      -1,
-      false
-    );
-    glowOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0.5, { duration: 4600, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0.2, { duration: 4600, easing: Easing.inOut(Easing.sin) })
-      ),
-      -1,
-      false
-    );
     // Gentle live kitchen pulse
     livePulse.value = withRepeat(
       withSequence(
@@ -156,15 +137,10 @@ export default function LoginScreen() {
       -1,
       false
     );
-  }, [heroScale, heroPanX, glowY, glowOpacity, livePulse]);
+  }, [heroScale, heroPanX, livePulse]);
 
   const heroImageStyle = useAnimatedStyle(() => ({
     transform: [{ scale: heroScale.value }, { translateX: heroPanX.value }],
-  }));
-
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: glowOpacity.value,
-    transform: [{ translateY: glowY.value }],
   }));
 
   const liveDotStyle = useAnimatedStyle(() => ({
@@ -1125,23 +1101,6 @@ export default function LoginScreen() {
           <LinearGradient
             colors={['rgba(28,25,23,0.72)', 'rgba(28,25,23,0.34)', 'rgba(28,25,23,0.92)']}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-          />
-
-          {/* Floating Warm Candlelight Bronze Orb */}
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              {
-                position: 'absolute',
-                width: 320,
-                height: 320,
-                borderRadius: 160,
-                right: -60,
-                top: '24%',
-                backgroundColor: 'rgba(180,132,92,0.28)',
-              },
-              glowStyle,
-            ]}
           />
 
           {/* Top Wordmark */}
