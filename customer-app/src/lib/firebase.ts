@@ -192,6 +192,8 @@ export function friendlyAuthError(err: unknown): string {
       return 'Pop-up was blocked by your browser. Please allow pop-ups and try again.';
     case 'auth/operation-not-allowed':
       return 'This sign-in method is not enabled yet in Firebase Console.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized yet in Firebase Console → Authentication → Settings → Authorized domains.';
     case 'auth/network-request-failed':
       return 'Network error. Please check your internet connection.';
     default:
